@@ -66,7 +66,7 @@ CamAPS FX → phone notification → GDH notification reader → GDH Nightscout 
 - **Idempotency:** batches overlap, so inserts must skip readings we already hold.
 - **Not available via GDH:** insulin, carbs, IOB.
 
-GDH settings: Transfer → Nightscout → URL `https://glucose-dev.haricot.dev` (later the Pi hostname), API secret, interval.
+GDH settings: Transfer → Nightscout → URL `https://diabetes.haricot.dev` (the hostname stays the same when the app moves to the Pi), API secret, interval.
 
 ### Strava
 
@@ -294,7 +294,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | | Prototype | Production |
 | --- | --- | --- |
 | Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from an external HDD |
-| Hostname | `glucose-dev.haricot.dev` | e.g. `glucose.haricot.dev` |
+| Hostname | `diabetes.haricot.dev` (was `glucose-dev.haricot.dev` until 2026-11-22) | the same `diabetes.haricot.dev`: at the move, the route is switched to the Pi's tunnel, so GDH, bookmarks and the Access setup don't change |
 | Tunnel | `glucose-dev` | separate tunnel, e.g. `glucose-pi` |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
 
@@ -309,7 +309,9 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 **Cloudflare Access**
 
-Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8, before any endpoint returns health data). Production host gets the same setup.
+Set up 2026-11-22 (moved forward from milestone 8, before any endpoint returns health data); hostname `diabetes.haricot.dev` since 2026-11-22 (first `glucose-dev.haricot.dev`). The Access applications keep their AUD tags when their domain is edited, so `CF_ACCESS_AUD` doesn't change with the hostname.
+
+**Changing the hostname safely** (GDH follows redirects, see below): add the new hostname to the tunnel and to all three Access applications **alongside** the old one; check that `POST https://<new>/api/v1/entries` returns 401 (not 302); only then change GDH's URL (this resets its upload marker, so it re-sends 24 h, harmlessly); check a new `GDH upload:` log line; then remove the old hostname from tunnel and Access.
 
 - Login method: One-time PIN (Zero Trust → Integrations → Identity providers; not added automatically for new organisations).
 - Reusable policies (Access controls → Policies): `Only me` (Allow, my email, 1-month session) and `Public (bypass)` (Bypass, Everyone).

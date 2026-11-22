@@ -19,14 +19,14 @@ const showBanner = computed(
 
 // Flag the browser tab while a set change is overdue.
 watchEffect(() => {
-  document.title = state.value === 'overdue' ? '▲ Set change overdue · Glucose' : 'Glucose'
+  document.title = state.value === 'overdue' ? '▲ Set change overdue · Diabetes' : 'Diabetes'
 })
 </script>
 
 <template>
   <header class="topbar">
     <div class="page topbar-inner">
-      <strong class="brand">Glucose</strong>
+      <strong class="brand">Diabetes</strong>
       <nav>
         <RouterLink to="/">Dashboard</RouterLink>
         <RouterLink to="/entries">Entries</RouterLink>
