@@ -4,7 +4,7 @@ As of 2026-11-22. Source of truth for this project; update it when a decision ch
 
 ## Goals and decisions
 
-A self-hosted web app that stores my CGM history, shows live glucose metrics over a configurable rolling window, and overlays glucose on every Strava activity. The app has two dashboards. The glucose dashboard holds everything about glucose and insulin. The fitness dashboard reuses parts of it (glucose, insulin, carbs) with Strava fitness data overlaid. Version 1 is visualisation only; the AI analysis agent is a later phase.
+A self-hosted web app that stores my CGM history, shows live glucose metrics over a configurable rolling window, and overlays glucose on every Strava activity. The app has two dashboards. The glucose dashboard holds everything about glucose and insulin. The fitness dashboard reuses parts of it (glucose, insulin, carbs) with Strava fitness data overlaid. Version 1 is visualisation only. AI access comes later as a **remote MCP server on the Pi** (see "AI access (MCP)"), so any agent anywhere can query the data; no agent or model runs on the Pi.
 
 **In scope for v1**
 
@@ -12,7 +12,7 @@ A self-hosted web app that stores my CGM history, shows live glucose metrics ove
 - Fitness dashboard: every Strava activity with its streams plotted and glucose overlaid, plus year-to-date totals and year-over-year comparison.
 - Optional Glooko upload for insulin, carbs and historical glucose.
 
-**Out of scope for v1:** AI agent, notifications/alarms, multi-user support.
+**Out of scope for v1:** MCP server (planned as milestone 9), notifications/alarms, multi-user support.
 
 **Decisions so far**
 
@@ -74,7 +74,7 @@ GDH settings: Transfer → Nightscout → URL `https://glucose-dev.haricot.dev` 
 - **Webhook:** subscription to `/strava/webhook`. Strava first sends a `GET` with `hub.challenge` that we echo. Then each new/updated/deleted activity triggers a small `POST` (`object_type`, `object_id`, `aspect_type`, `owner_id`), no ride data.
 - **Fetch:** worker calls `GET /activities/{id}` and `GET /activities/{id}/streams` (keys: time, distance, latlng, altitude, velocity_smooth, heartrate, cadence, watts, temp, moving, grade_smooth). Outbound, no tunnel needed.
 - **Backfill:** paged `GET /athlete/activities`, throttled under 200 requests / 15 min and 2,000 / day.
-- **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models (relevant only for the later AI phase).
+- **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models. This binds data **obtained through the Strava API**, so Strava-API data is never exposed through the MCP server. The same activities obtained **outside the API** (Strava's "Download your data" bulk export, or the original FIT files from the bike computer / Zwift) are the user's own export and are not covered by the API agreement; importing those is the route to AI analysis of rides (open question: check Strava's current wording before relying on it).
 - Zwift rides arrive like any other activity, without GPS.
 
 ### Glooko export (manual upload)
@@ -242,6 +242,38 @@ Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`,
 
 Backend development: `docker-compose.dev.yaml` (enabled on the PC via `COMPOSE_FILE` in `.env`) mounts `backend/app` and `backend/alembic` into the containers, runs uvicorn with `--reload`, and publishes Postgres on `127.0.0.1:5433`. Tests (`uv run pytest` in `backend/`) create a separate `glucose_test` database there, apply the Alembic migrations, and hit the API through FastAPI's TestClient.
 
+## AI access (MCP)
+
+Decided 2026-11-22; milestone 9. Instead of building an AI agent into the app, the app exposes its data as an **MCP server**, so any MCP-capable agent (claude.ai connectors on web and phone, Claude Desktop, Claude Code, API-based agents) can query it from anywhere. The models run at the provider; the Pi only answers tool calls.
+
+**Where it runs:** on the Pi, inside the existing `app` container, as a Streamable HTTP MCP endpoint at `/mcp` on the public hostname (no separate service). A local stdio server on the PC was considered and rejected: it only works from that PC.
+
+**Authentication (the main design work):**
+
+- Remote MCP clients authenticate with OAuth (MCP authorization spec), so `/mcp` cannot sit behind Cloudflare Access's interactive PIN login. It gets an Access **bypass** (like `/api/v1/entries`) and does its own authorization: OAuth issued only to the owner (login tied to `ALLOWED_EMAIL`), short-lived access tokens, revocable.
+- Unauthenticated requests answer **401**, never a redirect (lesson from GDH, see Cloudflare Access).
+- Rate limiting on `/mcp` and the OAuth endpoints; all tool calls logged (tool, arguments, duration, caller).
+- How to implement the OAuth side (in-app authorization server vs a Cloudflare feature in front) is decided when the milestone starts; check the current MCP authorization spec and client requirements then.
+
+**Data exposed:** read-only, mmol/L, compact results; same code paths as the dashboard so numbers match.
+
+| Tool | Returns |
+| --- | --- |
+| `get_current` | Latest glucose, trend, age; infusion set status |
+| `get_statistics(from, to)` | The dashboard statistics tiles (glucose, insulin, infusion sets) |
+| `compare_periods(a_from, a_to, b_from, b_to)` | A, B and Δ per statistic, with better/worse |
+| `get_glucose(from, to)` | Readings (bucketed automatically for long ranges) |
+| `get_daily_pattern(from, to)` | AGP percentiles per 15 min |
+| `get_insulin(from, to)` | Boluses with carbs, basal segments, daily totals |
+| `find_episodes(kind, from, to)` | Lows/highs with context: boluses/carbs, notes, set age, pump alarms before each |
+| `list_notes(from, to)`, `list_set_changes(from, to)` | Manual entries |
+| `query_sql(sql)` (optional) | Ad-hoc read-only SQL through a dedicated Postgres role: `SELECT` on glucose/insulin/notes/set-change tables only, `statement_timeout`, row cap |
+
+- **Never exposed:** Strava-API data (activities, streams), secrets/settings, the `setting`/`job` tables. Strava activities may be exposed only if imported from a non-API source (bulk export / FIT files), see Strava constraints.
+- Writes (e.g. `add_note`) are out of scope at first; if added later, explicit and narrow.
+- Privacy: every tool call sends health data to the AI provider the user connects; that is the user's choice per agent.
+- Medical: agent output is informational; therapy changes go through the care team.
+
 ## Deployment
 
 One compose file runs unchanged on the Windows PC (prototype) and the Raspberry Pi (production); only `.env` differs.
@@ -269,7 +301,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 - HDD must be self-powered or on a powered hub (Pi 3 B+ USB budget ~1.2 A); official 2.5 A PSU.
 - Never build on the Pi: images built on the PC with `docker buildx` for arm64, shipped via a private registry or `docker save | ssh pi docker load`.
 - Postgres tuned small (e.g. `shared_buffers=64MB`). USB 2.0 and Ethernet share ~300 Mbit/s: fine for this load.
-- Later AI phase must use a hosted model API, not a local model.
+- The MCP server (milestone 9) runs on the Pi inside the existing `app` container; models and agents run at the AI provider, never locally. Expected cost: ~10–30 MB more RAM, tool calls in the millisecond-to-sub-second range (heaviest: 90-day statistics over ~26k readings).
 
 **Cloudflare Access**
 
@@ -317,6 +349,8 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 **Open questions**
 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
+- [ ] Rides for AI analysis: import Strava bulk export / bike-computer FIT files as a second, non-API activity source? Check Strava's current terms first.
+- [ ] MCP OAuth implementation: in-app authorization server or a Cloudflare feature in front (decide at milestone 9 against the then-current MCP authorization spec).
 - [x] Frontend stack: decided (Vue 3, ECharts; PrimeVue dropped for licensing).
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
@@ -333,4 +367,4 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
 8. Backups, multi-arch images; move to the Pi (Cloudflare Access for the dev host done early, 2026-11-22; repeat for the production host).
-9. Later: AI analysis agent.
+9. MCP server on the Pi (remote, OAuth, read-only tools; see "AI access (MCP)"). Replaces the earlier "AI analysis agent" idea.

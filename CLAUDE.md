@@ -85,7 +85,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - GDH vs Glooko glucose dedup: readings within ±2 min are the same reading; GDH wins.
 - Glucose dashboard = all glucose + insulin data. Fitness dashboard reuses those
   components (time-range props) and overlays Strava streams. Keep them as shared components.
-- Strava data is shown only to me; it must not be fed to AI models (Strava API terms).
+- Strava data obtained through the Strava API is shown only to me and must not be fed to AI models
+  (Strava API terms): never expose it through the MCP server (milestone 9). Activities from a
+  non-API source (Strava bulk export, bike-computer FIT files) are not bound by that agreement.
+- AI access = remote MCP server on the Pi (`/mcp` in the app, own OAuth, Access bypass, 401 not
+  redirect, read-only tools). See `docs/architecture.md` → "AI access (MCP)".
 - Never commit `.env`; keep `.env.example` up to date.
 
 ## Reference material
