@@ -12,8 +12,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   answers through the tunnel; full schema created by Alembic migration `0001`.
 - Domain `haricot.dev` on Cloudflare; only `glucose-dev.haricot.dev` → `http://app:8000` is routed.
 - Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
-- Milestone 3: `POST /api/v1/entries` implemented and tested (`backend/app/nightscout.py`,
-  `backend/app/glucose.py`). Remaining: set `NS_API_SECRET`, configure GDH, confirm live readings.
+- Milestone 3 done: GDH uploads live to `POST /api/v1/entries` (`backend/app/nightscout.py`,
+  `backend/app/glucose.py`). GDH sends ~every 5 min; occasional 10–20 min gaps come from GDH's side.
+- Next: milestone 4, Glooko importer and the 90-day backfill.
 
 ## Layout and commands
 

@@ -273,7 +273,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 1. Tunnel smoke test with placeholder container (done 2026-11-22).
 2. Skeleton: compose file, FastAPI app, Postgres, Alembic, `/api/health` (done 2026-11-22; full schema created in migration `0001`).
-3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (endpoint done 2026-11-22; waiting on secret + phone setup).
+3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (done 2026-11-22: first upload stored 276 readings covering 24 h, ~5-min cadence).
 4. Glooko importer and the 90-day backfill.
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
 6. Strava OAuth, webhook, backfill.
