@@ -381,5 +381,5 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs (done 2026-11-22: Overview and Insulin pages, Access JWT check in the app).
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
-8. Backups, multi-arch images; move to the Pi (Cloudflare Access for the dev host done early, 2026-11-22; repeat for the production host).
+8. Move the diabetes side to the Pi, with backups and arm64 images (moved forward before 6–7 on 2026-11-22, once the SSD arrives; step-by-step plan in `docs/pi-setup-plan.md`). Cloudflare Access is already done and stays as is: the hostnames only move to the Pi's tunnel.
 9. MCP server on the Pi (remote, OAuth, read-only tools; see "AI access (MCP)"). Replaces the earlier "AI analysis agent" idea.

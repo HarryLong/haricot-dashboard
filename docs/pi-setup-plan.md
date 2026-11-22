@@ -1,0 +1,125 @@
+# Raspberry Pi setup plan (milestone 8, diabetes side)
+
+Written 2026-11-22, to be carried out once the SSD arrives. Goal: the diabetes dashboard
+runs on the Raspberry Pi 3 B+ (production) at the same addresses as today, while the PC
+stays the development machine. Strava and the fitness side come later, on top.
+
+**Who does what:** steps marked **(you)** need your hands (hardware, Cloudflare, Proton,
+phone). Steps marked **(Claude)** are scripts and configuration I prepare and run with you.
+
+## 0. What you need
+
+- Raspberry Pi 3 Model B+, official 2.5 A power supply
+- Intenso TX100 portable SSD (USB-C) and a **USB-C to USB-A cable** (the Pi 3 B+ has USB-A
+  ports only); plug it straight into the Pi, no hub
+- Network cable to the router (more reliable than the Pi 3's Wi-Fi)
+- On the PC: [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
+- For off-site backups (step 7, can follow a few days later): a dedicated Proton account
+  with 2FA, logged in once in a browser
+
+## 1. Install the OS directly on the SSD (you, ~15 min)
+
+1. Connect the SSD to the PC and open Raspberry Pi Imager:
+   - Device: **Raspberry Pi 3**
+   - Operating system: **Raspberry Pi OS Lite (64-bit)** (under "Raspberry Pi OS (other)")
+   - Storage: the **Intenso SSD** (double-check it is not another drive)
+2. In the customisation settings ("Edit settings"):
+   - Hostname: `diabetes-pi`
+   - Username and a strong password (note them in your password manager)
+   - Time zone `Europe/Zurich`, keyboard layout as you use it
+   - No Wi-Fi (we use the cable)
+   - Services: **enable SSH**; ideally "allow public-key authentication only" with your PC's
+     public key (I can generate one with you if you don't have one)
+3. Write, then plug the SSD into the Pi (no SD card), connect the network cable, then power.
+4. Wait ~2 minutes; on the PC: `ping diabetes-pi.local` (or look up its address in the router).
+
+*If it doesn't boot from the SSD* (rare with portable SSDs): put a small SD card in with only
+the boot files; we set that up together.
+
+## 2. Base system (Claude, guided over SSH, ~20 min)
+
+- `ssh <user>@diabetes-pi.local`; full system update; reboot.
+- Install Docker (official repository) and the compose plugin; Docker starts at boot, so the
+  dashboard comes back by itself after a power cut.
+- Reduce writes to the SSD:
+  - container logs capped (`json-file`, 10 MB × 3 per container)
+  - system journal kept in memory (`Storage=volatile`)
+  - filesystem mounted with `noatime`
+  - 1 GB swap file as headroom for the 1 GB of RAM
+- SSH hardened (keys only, no password login). No ports opened: the tunnel is outbound only.
+
+## 3. Production settings in the app (Claude, on the PC, before the move)
+
+- Production compose (no dev override): no mounted source, no auto-reload, no
+  `ALLOW_LOCAL_WITHOUT_ACCESS`, no Postgres port.
+- Postgres tuned for 1 GB RAM (e.g. `shared_buffers=64MB`, small `work_mem`).
+- Worker heartbeat every 5 minutes instead of 30 s (fewer writes); "worker alive" threshold
+  adjusted.
+- A deploy script on the PC: build the **arm64** image with `docker buildx`, copy it to the Pi
+  (`docker save | ssh … docker load`, no registry needed), back up the database, restart.
+  Migrations still run automatically on start.
+
+## 4. New tunnel for the Pi (you, ~5 min)
+
+1. Cloudflare Zero Trust → Networks → Tunnels → **Create a tunnel**, type cloudflared, name
+   `glucose-pi`.
+2. Copy the **token** (the long string in the install command); don't add any hostnames yet.
+3. Give me the token via the Pi's `.env` (step 5), not in chat if you prefer.
+
+## 5. First start on the Pi (Claude, ~15 min)
+
+- Copy the project's compose file and `.env` to the Pi; in the Pi's `.env`: the new
+  `TUNNEL_TOKEN`, no `COMPOSE_FILE` line. `CF_ACCESS_AUD`, `NS_API_SECRET` etc. stay the same
+  (the addresses and Access applications don't change).
+- Load the image, start `db`, `app`, `worker`, `cloudflared`. The tunnel connects but has no
+  addresses yet, so the PC keeps serving everything.
+- Check: `/api/health` on the Pi answers, worker alive.
+
+## 6. Move the data and switch the addresses (together, ~20 min)
+
+Order matters (GDH and the Access redirect trap, see architecture → Cloudflare Access):
+
+1. **(Claude)** Copy the database from the PC to the Pi: `pg_dump` on the PC → copy →
+   `pg_restore` on the Pi. GDH keeps uploading to the PC in the meantime. Avoid adding notes
+   or set changes during this step.
+2. **(you)** In Cloudflare, move the two addresses to the new tunnel: remove
+   `diabetes.haricot.dev` and `fitness.haricot.dev` from tunnel `glucose-dev`, add them to
+   `glucose-pi` (service **HTTP** → `app:8000`). Access applications stay as they are.
+3. **(Claude)** Check through the internet: login redirect on both addresses,
+   `POST /api/v1/entries` answers 401 (not 302), and the requests show up in the **Pi's** log.
+4. **(you)** Make GDH re-send the last 24 hours, to fill the readings that reached the PC after
+   the copy: in GDH change the Nightscout URL to anything, save, then back to
+   `https://diabetes.haricot.dev`, save. (Duplicates are ignored.)
+5. **(Claude)** Confirm the re-send and the next regular upload arrived on the Pi; log in to the
+   dashboard and compare a few numbers with the PC.
+6. **(Claude)** Stop the stack on the PC (`docker compose down`); keep its database volume
+   for a few weeks as a fallback. The PC stays the development machine, with its own copy.
+
+**Way back** if anything goes wrong in steps 2–5: move the two addresses back to tunnel
+`glucose-dev` and start the PC stack again; nothing is lost (GDH buffers 24 h).
+
+## 7. Backups (Claude + you, ~30 min, can follow a few days later)
+
+1. **(Claude)** Generate an `age` key pair together; the **private key goes into your
+   password manager**, only the public key goes on the Pi (the Pi can write backups but not
+   read them).
+2. **(Claude)** Nightly job in the worker: `pg_dump -Fc` → encrypted with `age` → kept on the
+   SSD (14 daily + 12 monthly).
+3. **(you)** Dedicated Proton account with 2FA, logged in once in a browser; give me the login
+   details for rclone on the Pi (stored only in the Pi's config).
+4. **(Claude)** rclone `protondrive` remote; nightly upload of the encrypted dump, same
+   retention; `/api/health` and the Data page show the age of the last local and off-site
+   backup.
+5. **(together)** Test a restore once: download a backup, decrypt with the private key,
+   restore into a scratch database, compare counts.
+
+## 8. Day-to-day afterwards
+
+- New features: develop and test on the PC as now, then run the deploy script (step 3); the
+  Pi backs up the database before switching to the new version.
+- Glooko imports: on the Data page as now (they go to the Pi automatically).
+- Power cuts: the Pi and the dashboard restart by themselves; GDH re-sends up to 24 h.
+
+## Time
+
+About 2 hours in total for steps 1–6, most of it waiting; backups (step 7) another ~30 min.

@@ -37,7 +37,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   (then `docker rm -f gd-uitest`); `glucose_test` is recreated by the next `uv run pytest`.
 - Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
   data status and gaps.
-- Next: milestone 6, Strava OAuth, webhook, backfill.
+- Next: milestone 8 (diabetes side on the Pi) once the Intenso TX100 USB-C SSD arrives; follow
+  `docs/pi-setup-plan.md`. Then milestone 6 (Strava) and 7 (fitness dashboard), developed on the
+  PC and deployed to the Pi.
 
 ## Layout and commands
 
