@@ -2,9 +2,9 @@
 // Glucose history with insulin context in one plot, for any time range (shared with the
 // fitness dashboard later). Each layer can be switched on and off.
 //
-// Avoiding the dual-axis trap: bolus and carbs get no y-scale of their own. They are event
-// markers placed on the glucose line at the moment they happened (bolus ▼ just below, carbs ●
-// just above; size grows with the amount), so they line up with glucose by time only. Basal
+// Avoiding the dual-axis trap: boluses get no y-scale of their own. Each pump entry (carbs
+// entered + the bolus delivered for them) is one ▼ marker placed just below the glucose line at
+// its time (size grows with the dose), so it lines up with glucose by time only. Basal
 // (U/h) is the one layer with its own scale: a translucent band confined to the bottom
 // quarter of the plot, with a small right-hand axis.
 import { useQuery } from '@tanstack/vue-query'
@@ -13,7 +13,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { api, type Insulin, type Range } from '../api'
 import { VChart } from '../echarts'
 import { palette } from '../theme'
-import { fmtDateTime, TARGET_MMOL, toMmol } from '../units'
+import { fmtDateTime, fmtTime, TARGET_MMOL, toMmol } from '../units'
 import { rangeKey } from '../window'
 
 const props = defineProps<{ range: Range }>()
@@ -29,23 +29,26 @@ const insulin = useQuery({
 
 // --- layer toggles (remembered per browser) ------------------------------------------------
 
-type Layer = 'glucose' | 'bolus' | 'carbs' | 'basal' | 'events'
+type Layer = 'glucose' | 'bolus' | 'basal' | 'events'
 const LAYERS: { key: Layer; label: string }[] = [
   { key: 'glucose', label: 'Glucose' },
-  { key: 'bolus', label: 'Bolus' },
-  { key: 'carbs', label: 'Carbs' },
+  { key: 'bolus', label: 'Bolus & carbs' },
   { key: 'basal', label: 'Basal' },
   { key: 'events', label: 'Pump alarms' },
 ]
 const STORAGE_KEY = 'glucose.chart.layers'
 
 function loadLayers(): Record<Layer, boolean> {
-  const all = { glucose: true, bolus: true, carbs: true, basal: true, events: true }
+  const all: Record<Layer, boolean> = { glucose: true, bolus: true, basal: true, events: true }
   try {
-    return { ...all, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') }
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
+    for (const key of Object.keys(all) as Layer[]) {
+      if (typeof saved[key] === 'boolean') all[key] = saved[key]
+    }
   } catch {
-    return all
+    /* storage unavailable: defaults */
   }
+  return all
 }
 const shown = reactive(loadLayers())
 watch(shown, (v) => {
@@ -93,31 +96,34 @@ function glucoseAt(t: number): number | null {
   return best && Math.abs(best[0] - t) <= 15 * 60_000 ? best[1] : null
 }
 
-interface Event {
+/** One pump entry: carbs entered and the bolus delivered for them (either may be absent). */
+interface BolusEvent {
   t: number
-  amount: number
+  units: number
+  carbs: number | null
   y: number
 }
 const MARKER_OFFSET = 0.9 // mmol/L between the line and a marker
 const FALLBACK_Y = 3 // where markers sit when there is no glucose reading at that time
 
-const boluses = computed<Event[]>(() => {
+const events = computed<BolusEvent[]>(() => {
   const b = insulin.data.value?.boluses
   if (!b) return []
-  return b.ts
-    .map((t, i) => ({ t, amount: b.units[i]! }))
-    .filter((e) => e.amount > 0)
-    .map((e) => ({ ...e, y: Math.max(2.2, (glucoseAt(e.t) ?? FALLBACK_Y) - MARKER_OFFSET) }))
+  return b.ts.map((t, i) => ({
+    t,
+    units: b.units[i] ?? 0,
+    carbs: b.carbs_g[i] ?? null,
+    y: Math.max(2.2, (glucoseAt(t) ?? FALLBACK_Y) - MARKER_OFFSET),
+  }))
 })
 
-const carbs = computed<Event[]>(() => {
-  const b = insulin.data.value?.boluses
-  if (!b) return []
-  return b.ts
-    .map((t, i) => ({ t, amount: b.carbs_g[i] ?? 0 }))
-    .filter((e) => e.amount > 0)
-    .map((e) => ({ ...e, y: (glucoseAt(e.t) ?? FALLBACK_Y) + MARKER_OFFSET }))
-})
+/** "20 g · 2 U", "2 U" (correction) or "15 g" (carbs only). */
+function describe(e: BolusEvent): string {
+  const parts = []
+  if (e.carbs) parts.push(`${Math.round(e.carbs)} g`)
+  if (e.units > 0) parts.push(fmtUnits(e.units))
+  return parts.join(' · ')
+}
 
 /** Basal segments as a stepped line that drops out where there is no data. */
 function basalPoints(b: Insulin['basal']): Point[] {
@@ -158,10 +164,12 @@ function onZoom(payload: unknown) {
   const z = e.batch?.[0] ?? e
   if (z.start !== undefined && z.end !== undefined) zoom.value = { start: z.start, end: z.end }
 }
-const showLabels = computed(() => {
+/** Milliseconds currently visible (window narrowed by the zoom). */
+function visibleSpan(): number {
   const span = props.range.to.getTime() - props.range.from.getTime()
-  return (span * (zoom.value.end - zoom.value.start)) / 100 <= LABEL_MAX_SPAN
-})
+  return (span * (zoom.value.end - zoom.value.start)) / 100
+}
+const showLabels = computed(() => visibleSpan() <= LABEL_MAX_SPAN)
 
 const fmtUnits = (u: number) => `${u % 1 === 0 ? u.toFixed(0) : u.toFixed(1)} U`
 
@@ -176,22 +184,13 @@ const option = computed(() => {
   const to = props.range.to.getTime()
 
   // Even maximum so the 2-mmol gridlines end on a labelled line.
-  const peak = Math.max(0, ...glucosePoints.value.map(([, v]) => v ?? 0), ...carbs.value.map((c) => c.y))
+  const peak = Math.max(0, ...glucosePoints.value.map(([, v]) => v ?? 0))
   const maxMmol = Math.max(16, 2 * Math.ceil((peak + 0.5) / 2))
 
   // Basal axis scaled so the band fills only the bottom quarter of the plot.
   const basal = ins ? basalPoints(ins.basal) : []
   const basalPeak = Math.max(0.5, ...basal.map(([, v]) => v ?? 0))
   const basalTop = Math.ceil(basalPeak)
-  const label = (text: (e: Event) => string, position: 'top' | 'bottom') => ({
-    show: showLabels.value,
-    position,
-    distance: 4,
-    color: p.ink2,
-    fontSize: 11,
-    formatter: (params: { dataIndex: number; seriesName: string }) =>
-      text((params.seriesName === 'Bolus' ? boluses.value : carbs.value)[params.dataIndex]!),
-  })
 
   const series: object[] = []
   // Target band and lines always shown (context, not data); carried by an invisible series
@@ -255,29 +254,23 @@ const option = computed(() => {
   }
   if (shown.bolus) {
     series.push({
-      name: 'Bolus',
+      name: 'Bolus & carbs',
       type: 'scatter',
-      data: boluses.value.map((e) => [e.t, e.y]),
+      data: events.value.map((e) => [e.t, e.y]),
       symbol: 'triangle',
       symbolRotate: 180,
+      // Marker area grows with the insulin dose; carbs-only entries get the smallest size.
       symbolSize: (_: unknown, params: { dataIndex: number }) =>
-        8 + 4 * Math.sqrt(boluses.value[params.dataIndex]!.amount),
+        8 + 4 * Math.sqrt(events.value[params.dataIndex]!.units),
       itemStyle: { color: p.bolus, borderColor: p.surface, borderWidth: 2 },
-      label: label((e) => fmtUnits(e.amount), 'bottom'),
-      labelLayout: { hideOverlap: true },
-      z: 4,
-    })
-  }
-  if (shown.carbs) {
-    series.push({
-      name: 'Carbs',
-      type: 'scatter',
-      data: carbs.value.map((e) => [e.t, e.y]),
-      symbol: 'circle',
-      symbolSize: (_: unknown, params: { dataIndex: number }) =>
-        8 + 1.2 * Math.sqrt(carbs.value[params.dataIndex]!.amount),
-      itemStyle: { color: p.carbs, borderColor: p.surface, borderWidth: 2 },
-      label: label((e) => `${Math.round(e.amount)} g`, 'top'),
+      label: {
+        show: showLabels.value,
+        position: 'bottom',
+        distance: 4,
+        color: p.ink2,
+        fontSize: 11,
+        formatter: (params: { dataIndex: number }) => describe(events.value[params.dataIndex]!),
+      },
       labelLayout: { hideOverlap: true },
       z: 4,
     })
@@ -335,12 +328,27 @@ const option = computed(() => {
       formatter: (params: { axisValue: number }[]) => {
         const t = params[0]?.axisValue
         if (t === undefined) return ''
-        const near = (e: Event) => Math.abs(e.t - t) <= 5 * 60_000
         const lines = [`<b>${fmtDateTime(t)}</b>`]
         const g = glucoseAt(t)
         if (shown.glucose && g != null) lines.push(`Glucose: <b>${g.toFixed(1)}</b> mmol/L`)
-        if (shown.bolus) boluses.value.filter(near).forEach((e) => lines.push(`Bolus: <b>${fmtUnits(e.amount)}</b> at ${fmtDateTime(e.t)}`))
-        if (shown.carbs) carbs.value.filter(near).forEach((e) => lines.push(`Carbs: <b>${Math.round(e.amount)} g</b> at ${fmtDateTime(e.t)}`))
+        if (shown.bolus) {
+          // Hover tolerance ~1% of the visible width (≈ 10 px), at least 5 min, so a
+          // marker doesn't have to be hit pixel-exactly.
+          const tolerance = Math.max(5 * 60_000, visibleSpan() / 100)
+          const nearby = events.value
+            .filter((e) => Math.abs(e.t - t) <= tolerance)
+            .sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))
+            .slice(0, 3)
+          for (const e of nearby) {
+            const what =
+              e.carbs && e.units > 0
+                ? `<b>${fmtUnits(e.units)}</b> for <b>${Math.round(e.carbs)} g</b> carbs`
+                : e.carbs
+                  ? `<b>${Math.round(e.carbs)} g</b> carbs, no insulin`
+                  : `<b>${fmtUnits(e.units)}</b> correction`
+            lines.push(`Bolus: ${what} at ${fmtTime(e.t)}`)
+          }
+        }
         const r = basalAt(t)
         if (shown.basal && r != null) lines.push(`Basal: ${r} U/h`)
         return lines.join('<br>')
@@ -364,7 +372,7 @@ const option = computed(() => {
 
 const swatches = computed(() => {
   const p = palette.value
-  return { glucose: p.glucose, bolus: p.bolus, carbs: p.carbs, basal: p.basal, events: p.critical }
+  return { glucose: p.glucose, bolus: p.bolus, basal: p.basal, events: p.critical }
 })
 
 const noInsulin = computed(() => {
@@ -392,10 +400,10 @@ const noInsulin = computed(() => {
       <VChart :option="option" autoresize :style="{ height: `${HEIGHT}px` }" @datazoom="onZoom" />
     </div>
     <p class="muted note">
-      Grey band: target 3.9–10.0 mmol/L. Bolus ▼ and carbs ● sit on the glucose line at the time
-      they were entered; bigger marker = larger amount. Amounts appear when zoomed to 2 days or
-      less, and in the tooltip. Basal (U/h) is the band along the bottom, with its own scale on
-      the right. Drag or scroll to zoom.
+      Grey band: target 3.9–10.0 mmol/L. Each bolus ▼ sits on the glucose line at the time it was
+      entered; bigger marker = more insulin. Carbs and units appear when zoomed to 2 days or less,
+      and in the tooltip. Basal (U/h) is the band along the bottom, with its own scale on the
+      right. Drag or scroll to zoom.
       <template v-if="glucose.data.value?.bucket_minutes">
         Long window: glucose shown as {{ glucose.data.value.bucket_minutes }}-minute averages.
       </template>
@@ -462,11 +470,6 @@ const noInsulin = computed(() => {
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
   border-top: 9px solid var(--c);
-}
-.mark.carbs {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
 }
 .mark.basal {
   width: 12px;
