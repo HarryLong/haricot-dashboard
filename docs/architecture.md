@@ -222,16 +222,25 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | `cloudflared` | `cloudflare/cloudflared` | Outbound tunnel; routes the public hostname to `http://app:8000` |
 | `app` | our image (Python 3.12 + built frontend) | FastAPI on port 8000: API, webhooks, static frontend |
 | `worker` | same image, different command | Strava fetch/backfill, imports, nightly jobs |
-| `db` | `postgres:16` | Data on a named volume (Pi: on a USB SSD, not the SD card) |
+| `db` | `postgres:16` | Data on a named volume (Pi: on the external HDD, not an SD card) |
 
 **Environments**
 
 | | Prototype | Production |
 | --- | --- | --- |
-| Machine | Windows PC, Docker Desktop | Raspberry Pi (arm64), model TBD |
+| Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from an external HDD |
 | Hostname | `glucose-dev.haricot.dev` | e.g. `glucose.haricot.dev` |
 | Tunnel | `glucose-dev` | separate tunnel, e.g. `glucose-pi` |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
+
+**Raspberry Pi 3 B+ notes** (decided 2026-11-22)
+
+- Sizing: measured on the PC, the stack uses ~215 MB RAM (app 86 MB incl. dev reloader, db 57, worker 52, cloudflared 21) and near-idle CPU; fits in 1 GB alongside the OS.
+- OS and data on the external HDD (USB boot, no SD card); swap file on the HDD as headroom.
+- HDD must be self-powered or on a powered hub (Pi 3 B+ USB budget ~1.2 A); official 2.5 A PSU.
+- Never build on the Pi: images built on the PC with `docker buildx` for arm64, shipped via a private registry or `docker save | ssh pi docker load`.
+- Postgres tuned small (e.g. `shared_buffers=64MB`). USB 2.0 and Ethernet share ~300 Mbit/s: fine for this load.
+- Later AI phase must use a hosted model API, not a local model.
 
 **Cloudflare Access**
 
@@ -266,7 +275,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
 - [x] Frontend stack: decided (Vue 3, ECharts, PrimeVue).
 - [ ] Glucose dedup window between GDH and Glooko: ±2 min assumed; verify on real overlapping data.
-- [ ] Pi model and storage (Pi 4/5, USB SSD available?).
+- [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
 - [ ] Off-Pi backup destination (deferred).
 
 **Milestones**
