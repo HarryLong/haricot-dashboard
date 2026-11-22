@@ -293,14 +293,16 @@ def store(session: Session, parsed: ParsedExport) -> dict[str, Any]:
     }
 
 
-def import_glooko_zip(session: Session, data: bytes) -> ImportRun:
-    """Parse and store a Glooko export. All-or-nothing; the attempt is logged in import_run."""
-    run = ImportRun(kind="glooko")
+def import_glooko_zip(session: Session, data: bytes, source_name: str | None = None) -> ImportRun:
+    """Parse and store a Glooko export. All-or-nothing; the attempt is logged in import_run
+    (with the uploaded file name, when given)."""
+    file_info = {"file": source_name} if source_name else {}
+    run = ImportRun(kind="glooko", counts=file_info or None)
     session.add(run)
     session.commit()
     try:
         parsed = parse_zip(data, ZoneInfo(get_settings().app_timezone))
-        run.counts = store(session, parsed)
+        run.counts = file_info | store(session, parsed)
         run.finished_at = datetime.now(UTC)
         session.commit()
     except Exception as exc:
@@ -322,7 +324,7 @@ def main(argv: list[str]) -> int:
     from app.db import SessionLocal  # imported here so parsing stays usable without a DB
 
     with SessionLocal() as session:
-        run = import_glooko_zip(session, data)
+        run = import_glooko_zip(session, data, None if argv[1] == "-" else Path(argv[1]).name)
         print(json.dumps({"import_run": run.id, **(run.counts or {})}, indent=2, default=str))
     return 0
 

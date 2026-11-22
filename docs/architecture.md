@@ -153,7 +153,9 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 | GET | `/api/activities?year=` | Activity list with summary fields |
 | GET | `/api/activities/{id}` | Activity, streams, aligned glucose, glucose summary |
 | GET | `/api/stats/year?year=` | YTD distance, elevation, time, count; same date last year |
-| POST | `/api/import/glooko` | Upload a Glooko zip; returns an `import_run` with counts. Not exposed until Cloudflare Access is on; until then import with the CLI: `python -m app.glooko <zip or ->` in the `app` container |
+| POST | `/api/import/glooko?filename=` | Upload a Glooko zip as the raw body with `Content-Type: application/zip` (or `application/x-zip-compressed`); anything else is 415, so cross-site forms can't trigger it (no CSRF). Max 50 MB. Returns the `import_run` (counts incl. file name); 422 with a message for unreadable files (the failed attempt is still logged). The CLI (`python -m app.glooko <zip or ->`) still works |
+| GET | `/api/import/runs?limit=` | Import history, newest first |
+| GET | `/api/data/summary` | Per source: count and first/last timestamp (GDH glucose, Glooko glucose, boluses, basal, pump alarms; daily totals by date); last reading age; glucose gaps > 30 min in the last 7 days (an ongoing gap has `to: null`) |
 | GET | `/strava/connect`, `/strava/callback` | OAuth flow |
 | POST | `/api/strava/backfill` | Start the history backfill |
 | GET | `/api/infusion-sets/status` | Last change, interval, due time, seconds until due (negative = overdue) |
@@ -236,7 +238,7 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 | Glucose dashboard | Entries (`/entries`; `/infusion-sets` redirects) | Managing what is entered by hand, no statistics. **Infusion sets**: status card with "Set changed now" (15 s Undo instead of a confirm dialog) and "Changed earlier…"; backdated entry form with note; full history with inline edit of time and note, and delete (second click confirms). **Notes**: add (any past time), full list with inline edit and two-click delete |
 | All pages | Reminder | Banner on pages without the status card when a change is due within 12 h (amber ●) or overdue (red ▲, with how long); browser tab title gets "▲ Set change overdue" while overdue. Set changes are also a switchable layer on the glucose chart |
 | All pages | Settings | Gear icon in the top bar opens a settings dialog (native `<dialog>`): theme (per device, applies immediately) and infusion set change interval (server-side) |
-| Data | Data | Glooko zip upload with import results; Strava connect/backfill status; data health (last GDH reading, gaps, coverage) |
+| Data | Data (`/data`) | Built 2026-11-22. Glooko import (drag & drop or file picker, result table: in file / new / updated / skipped because GDH had it; on failure "nothing was changed"); data status per source with date ranges, last GDH reading, a hint when Glooko insulin data is ≥ 2 days old, glucose gaps > 30 min in the last 7 days; import history. Strava connect/backfill status to be added in milestone 6 |
 
 Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`, needs Node LTS) proxies `/api` to FastAPI on `127.0.0.1:8000`, so the frontend hot-reloads while the backend runs in Docker. Without local Node, build in a container: `docker run --rm -v ${PWD}/frontend:/app -v glucose-fe-node-modules:/app/node_modules -w /app node:24-alpine npm run build`. The Docker image builds the frontend in its own Node stage and FastAPI serves it (SPA fallback to `index.html`).
 

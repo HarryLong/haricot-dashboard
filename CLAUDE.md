@@ -29,7 +29,12 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   Infusion sets buttons filter tiles only, never page sections; the "Overview" chart sits right
   below the statistics) and Entries (`/entries`: manage infusion set changes and notes only). The user records real set changes: browser/screenshot
   tests against the dev stack use the real DB, so they may only modify or delete entries they
-  created themselves (track their ids) and must clean them up.
+  created themselves (track their ids) and must clean them up. Better: run browser tests that
+  write data against a throwaway instance on the test DB:
+  `docker compose run -d --name gd-uitest --no-deps -e POSTGRES_DB=glucose_test -p 127.0.0.1:8001:8000 app`
+  (then `docker rm -f gd-uitest`); `glucose_test` is recreated by the next `uv run pytest`.
+- Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
+  data status and gaps.
 - Next: milestone 6, Strava OAuth, webhook, backfill.
 
 ## Layout and commands

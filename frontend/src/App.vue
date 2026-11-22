@@ -30,6 +30,7 @@ watchEffect(() => {
       <nav>
         <RouterLink to="/">Dashboard</RouterLink>
         <RouterLink to="/entries">Entries</RouterLink>
+        <RouterLink to="/data">Data</RouterLink>
       </nav>
       <button type="button" class="gear" aria-label="Settings" title="Settings" @click="settings?.open()">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

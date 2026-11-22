@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import (
+    data_api,
     glucose_api,
     health,
     infusion_api,
@@ -33,6 +34,7 @@ app.include_router(glucose_api.router)
 app.include_router(insulin_api.router)
 app.include_router(infusion_api.router)
 app.include_router(notes_api.router)
+app.include_router(data_api.router)
 app.include_router(user_settings.router)
 
 

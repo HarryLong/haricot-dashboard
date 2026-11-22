@@ -106,6 +106,8 @@ def test_missing_configuration_fails_closed(client, monkeypatch):
         "/api/infusion-sets?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z",
         "/api/settings",
         "/api/notes",
+        "/api/import/runs",
+        "/api/data/summary",
     ],
 )
 def test_all_private_endpoints_are_protected(client, path):
@@ -123,6 +125,12 @@ def test_private_writes_are_protected(client):
     r = client.patch("/api/notes/1", json={"text": "x"}, headers=VIA_CLOUDFLARE)
     assert r.status_code == 403
     assert client.delete("/api/notes/1", headers=VIA_CLOUDFLARE).status_code == 403
+    r = client.post(
+        "/api/import/glooko",
+        content=b"PK",
+        headers={**VIA_CLOUDFLARE, "Content-Type": "application/zip"},
+    )
+    assert r.status_code == 403
 
 
 def test_public_endpoints_stay_public(client):

@@ -103,6 +103,34 @@ export interface Note {
   text: string
 }
 
+export interface ImportRun {
+  id: number
+  kind: string
+  started_at: number
+  finished_at: number | null
+  /** Per-kind counts from the importer (see backend glooko.store), plus `file`. */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- shape owned by the backend
+  counts: Record<string, any> | null
+  error: string | null
+}
+
+export interface Span {
+  count: number
+  first: number | null
+  last: number | null
+}
+
+export interface DataSummary {
+  glucose_gdh: Span
+  glucose_glooko: Span
+  boluses: Span
+  basal: Span
+  pump_events: Span
+  daily_totals: { count: number; first: string | null; last: string | null }
+  last_reading_age_s: number | null
+  gaps_7d: { from: number; to: number | null; minutes: number }[]
+}
+
 export interface UserSettings {
   infusion_set_interval_days: number
 }
@@ -150,6 +178,29 @@ async function request<T>(
 const get = <T>(path: string, params: Record<string, string> = {}) =>
   request<T>('GET', path, params)
 
+/** Upload a Glooko export: the zip is the raw body (application/zip, see backend data_api.py). */
+async function uploadGlooko(file: File): Promise<ImportRun> {
+  const url = new URL('/api/import/glooko', window.location.origin)
+  url.searchParams.set('filename', file.name)
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/zip', Accept: 'application/json' },
+      body: file,
+      redirect: 'manual',
+    })
+  } catch {
+    throw new SessionExpired('Session expired')
+  }
+  if (response.type === 'opaqueredirect' || response.status === 403) {
+    throw new SessionExpired('Session expired')
+  }
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.detail ?? `Upload failed (${response.status})`)
+  return body as ImportRun
+}
+
 export interface Range {
   from: Date
   to: Date
@@ -182,6 +233,9 @@ export const api = {
   updateNote: (id: number, update: { ts?: string; text?: string }) =>
     request<Note>('PATCH', `/api/notes/${id}`, {}, update),
   deleteNote: (id: number) => request<void>('DELETE', `/api/notes/${id}`),
+  uploadGlooko,
+  importRuns: () => get<ImportRun[]>('/api/import/runs'),
+  dataSummary: () => get<DataSummary>('/api/data/summary'),
   settings: () => get<UserSettings>('/api/settings'),
   saveSettings: (update: Partial<UserSettings>) =>
     request<UserSettings>('PUT', '/api/settings', {}, update),
