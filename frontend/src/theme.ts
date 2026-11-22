@@ -3,7 +3,7 @@
 // diverging, red arm (lows) | neutral grey (in range) | amber arm (highs); validated with
 // the dataviz palette validator for CVD and normal-vision separation in both modes.
 
-import { computed, ref } from 'vue'
+import { computed, ref, watchEffect } from 'vue'
 
 export interface Palette {
   surface: string
@@ -80,8 +80,46 @@ const DARK: Palette = {
   critical: '#d03b3b',
 }
 
+// Theme setting, per device (localStorage): 'dark' (default), 'light', or 'auto' (follow the
+// device's colour-scheme preference). index.html applies the stored value before the app
+// loads, to avoid a flash of the wrong theme.
+export type ThemePref = 'dark' | 'light' | 'auto'
+const STORAGE_KEY = 'glucose.theme'
+
+function loadPref(): ThemePref {
+  try {
+    const v = localStorage.getItem(STORAGE_KEY)
+    if (v === 'dark' || v === 'light' || v === 'auto') return v
+  } catch {
+    /* storage unavailable */
+  }
+  return 'dark'
+}
+
+export const themePref = ref<ThemePref>(loadPref())
+
 const media = window.matchMedia('(prefers-color-scheme: dark)')
-export const isDark = ref(media.matches)
-media.addEventListener('change', (e) => (isDark.value = e.matches))
+const systemDark = ref(media.matches)
+media.addEventListener('change', (e) => (systemDark.value = e.matches))
+
+export const isDark = computed(() =>
+  themePref.value === 'auto' ? systemDark.value : themePref.value === 'dark',
+)
+
+export function setThemePref(pref: ThemePref) {
+  themePref.value = pref
+  try {
+    localStorage.setItem(STORAGE_KEY, pref)
+  } catch {
+    /* storage unavailable: applies for this visit only */
+  }
+}
+
+// Keep <html data-theme> in step with the setting (no attribute = automatic).
+watchEffect(() => {
+  const root = document.documentElement
+  if (themePref.value === 'auto') root.removeAttribute('data-theme')
+  else root.setAttribute('data-theme', themePref.value)
+})
 
 export const palette = computed(() => (isDark.value ? DARK : LIGHT))

@@ -1,10 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Glucose</title>
+    <script>
+      // Apply the per-device theme setting before anything is drawn (see src/theme.ts).
+      // Default is dark (attribute above); 'auto' removes it to follow the device.
+      try {
+        var t = localStorage.getItem('glucose.theme')
+        if (t === 'light') document.documentElement.setAttribute('data-theme', 'light')
+        else if (t === 'auto') document.documentElement.removeAttribute('data-theme')
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

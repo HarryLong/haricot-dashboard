@@ -4,6 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ref, watch } from 'vue'
 
 import { api } from '../api'
+import { setThemePref, type ThemePref, themePref } from '../theme'
+
+const THEMES: { value: ThemePref; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+  { value: 'auto', label: 'Automatic (follow device)' },
+]
 
 const dialog = ref<HTMLDialogElement>()
 const client = useQueryClient()
@@ -40,6 +47,21 @@ const valid = () => interval.value >= 1 && interval.value <= 14 && (interval.val
   <dialog ref="dialog" aria-labelledby="settings-title" @click.self="dialog?.close()">
     <form method="dialog" @submit.prevent="valid() && save.mutate()">
       <h2 id="settings-title">Settings</h2>
+
+      <fieldset class="theme">
+        <legend>Theme</legend>
+        <label v-for="t in THEMES" :key="t.value" class="radio">
+          <input
+            type="radio"
+            name="theme"
+            :value="t.value"
+            :checked="themePref === t.value"
+            @change="setThemePref(t.value)"
+          />
+          {{ t.label }}
+        </label>
+        <p class="hint">Applies immediately and is remembered on this device only.</p>
+      </fieldset>
 
       <fieldset>
         <legend>Infusion set</legend>
@@ -87,6 +109,21 @@ fieldset {
   border: none;
   margin: 0;
   padding: 0;
+}
+fieldset.theme {
+  margin-bottom: 18px;
+}
+label.radio {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  cursor: pointer;
+}
+label.radio input {
+  width: auto;
+  margin: 0;
+  accent-color: var(--ink);
 }
 legend {
   font-weight: 600;

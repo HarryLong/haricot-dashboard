@@ -14,8 +14,22 @@
   line-height: 1.45;
 }
 
+/* Dark palette: when the theme setting is Dark (data-theme="dark" on <html>), or when it is
+   Automatic (no data-theme) and the device prefers dark. Kept in sync with theme.ts. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #f0efec;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --good: #0ca30c;
+  --critical: #e66767;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme]) {
     color-scheme: dark;
     --page: #0d0d0d;
     --surface: #1a1a19;
