@@ -1,17 +1,20 @@
 <script setup lang="ts">
-// Glucose history with insulin context in one plot, for any time range (shared with the
-// fitness dashboard later). Each layer can be switched on and off.
+// "Overview" chart: glucose history with insulin context, set changes, pump alarms and notes
+// in one plot, for any time range (shared with the fitness dashboard later). Each layer can be
+// switched on and off.
 //
-// Avoiding the dual-axis trap: boluses get no y-scale of their own. Each pump entry (carbs
-// entered + the bolus delivered for them) is one ▼ marker placed just below the glucose line at
-// its time (size grows with the dose), so it lines up with glucose by time only. Basal
-// (U/h) is the one layer with its own scale: a translucent band confined to the bottom
-// quarter of the plot, with a small right-hand axis.
+// Avoiding the dual-axis trap: events get no y-scale of their own. Each pump entry (carbs
+// entered + the bolus delivered for them) is one ▼ marker just below the glucose line at its
+// time (size grows with the dose); each note is a pin just above it. They line up with glucose
+// by time only. Basal (U/h) is the one layer with its own scale: a translucent band confined
+// to the bottom quarter of the plot, with a small right-hand axis.
 import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 
 import { api, type Insulin, type Range } from '../api'
 import { VChart } from '../echarts'
+import { toLocalInput } from '../infusion'
+import { escapeHtml, NOTE_MAX_LENGTH, shorten, useNoteMutations } from '../notes'
 import { palette } from '../theme'
 import { fmtDateTime, fmtTime, TARGET_MMOL, toMmol } from '../units'
 import { rangeKey } from '../window'
@@ -30,15 +33,50 @@ const setChanges = useQuery({
   queryKey: computed(() => ['infusion-chart', ...rangeKey(props.range)]),
   queryFn: () => api.infusionHistory(props.range),
 })
+const notes = useQuery({
+  queryKey: computed(() => ['notes', ...rangeKey(props.range)]),
+  queryFn: () => api.notes(props.range),
+})
+
+// --- add a note --------------------------------------------------------------------------------
+
+const { add: addNote } = useNoteMutations()
+const noteFormOpen = ref(false)
+const noteWhen = ref('')
+const noteText = ref('')
+const noteTextInput = ref<HTMLTextAreaElement>()
+const maxWhen = computed(() => toLocalInput(new Date()))
+
+async function openNoteForm() {
+  addNote.reset()
+  noteWhen.value = toLocalInput(new Date())
+  noteText.value = ''
+  noteFormOpen.value = true
+  await nextTick()
+  noteTextInput.value?.focus()
+}
+function saveNote() {
+  if (!noteText.value.trim() || !noteWhen.value) return
+  addNote.mutate(
+    { ts: new Date(noteWhen.value).toISOString(), text: noteText.value },
+    {
+      onSuccess: () => {
+        noteFormOpen.value = false
+        shown.notes = true
+      },
+    },
+  )
+}
 
 // --- layer toggles (remembered per browser) ------------------------------------------------
 
-type Layer = 'glucose' | 'bolus' | 'basal' | 'sets' | 'events'
+type Layer = 'glucose' | 'bolus' | 'basal' | 'sets' | 'notes' | 'events'
 const LAYERS: { key: Layer; label: string }[] = [
   { key: 'glucose', label: 'Glucose' },
   { key: 'bolus', label: 'Bolus & carbs' },
   { key: 'basal', label: 'Basal' },
   { key: 'sets', label: 'Set changes' },
+  { key: 'notes', label: 'Notes' },
   { key: 'events', label: 'Pump alarms' },
 ]
 const STORAGE_KEY = 'glucose.chart.layers'
@@ -49,6 +87,7 @@ function loadLayers(): Record<Layer, boolean> {
     bolus: true,
     basal: true,
     sets: true,
+    notes: true,
     events: true,
   }
   try {
@@ -128,6 +167,11 @@ const events = computed<BolusEvent[]>(() => {
   }))
 })
 
+/** Notes as pins just above the glucose line at their time. */
+const notePins = computed(() =>
+  (notes.data.value ?? []).map((n) => ({ ...n, y: (glucoseAt(n.ts) ?? FALLBACK_Y) + MARKER_OFFSET })),
+)
+
 /** "20 g · 2 U", "2 U" (correction) or "15 g" (carbs only). */
 function describe(e: BolusEvent): string {
   const parts = []
@@ -195,7 +239,11 @@ const option = computed(() => {
   const to = props.range.to.getTime()
 
   // Even maximum so the 2-mmol gridlines end on a labelled line.
-  const peak = Math.max(0, ...glucosePoints.value.map(([, v]) => v ?? 0))
+  const peak = Math.max(
+    0,
+    ...glucosePoints.value.map(([, v]) => v ?? 0),
+    ...(shown.notes ? notePins.value.map((n) => n.y + 0.6) : []),
+  )
   const maxMmol = Math.max(16, 2 * Math.ceil((peak + 0.5) / 2))
 
   // Basal axis scaled so the band fills only the bottom quarter of the plot.
@@ -299,6 +347,27 @@ const option = computed(() => {
       z: 4,
     })
   }
+  if (shown.notes) {
+    series.push({
+      name: 'Notes',
+      type: 'scatter',
+      data: notePins.value.map((n) => [n.ts, n.y]),
+      symbol: 'pin',
+      symbolSize: 22,
+      symbolOffset: [0, '-40%'], // the pin's tip sits on the point
+      itemStyle: { color: p.note, borderColor: p.surface, borderWidth: 1.5 },
+      label: {
+        show: showLabels.value,
+        position: 'top',
+        distance: 14,
+        color: p.ink2,
+        fontSize: 11,
+        formatter: (params: { dataIndex: number }) => shorten(notePins.value[params.dataIndex]!.text),
+      },
+      labelLayout: { hideOverlap: true },
+      z: 5,
+    })
+  }
 
   return {
     backgroundColor: 'transparent',
@@ -349,6 +418,8 @@ const option = computed(() => {
       backgroundColor: p.surface,
       borderColor: p.axis,
       textStyle: { color: p.ink },
+      // Long notes wrap instead of making the tooltip as wide as the screen.
+      extraCssText: 'max-width: 320px; white-space: normal;',
       formatter: (params: { axisValue: number }[]) => {
         const t = params[0]?.axisValue
         if (t === undefined) return ''
@@ -375,10 +446,17 @@ const option = computed(() => {
         }
         const r = basalAt(t)
         if (shown.basal && r != null) lines.push(`Basal: ${r} U/h`)
+        const tol = Math.max(5 * 60_000, visibleSpan() / 100)
         if (shown.sets) {
-          const tol = Math.max(5 * 60_000, visibleSpan() / 100)
           for (const c of setChanges.data.value?.changes ?? []) {
             if (Math.abs(c.ts - t) <= tol) lines.push(`Infusion set changed at ${fmtTime(c.ts)}`)
+          }
+        }
+        if (shown.notes) {
+          for (const n of notePins.value.filter((n) => Math.abs(n.ts - t) <= tol).slice(0, 3)) {
+            lines.push(
+              `<div class="tt-note"><b>Note</b> at ${fmtTime(n.ts)}:<br>${escapeHtml(n.text)}</div>`,
+            )
           }
         }
         return lines.join('<br>')
@@ -402,7 +480,14 @@ const option = computed(() => {
 
 const swatches = computed(() => {
   const p = palette.value
-  return { glucose: p.glucose, bolus: p.bolus, basal: p.basal, sets: p.setChange, events: p.critical }
+  return {
+    glucose: p.glucose,
+    bolus: p.bolus,
+    basal: p.basal,
+    sets: p.setChange,
+    notes: p.note,
+    events: p.critical,
+  }
 })
 
 const noInsulin = computed(() => {
@@ -417,7 +502,10 @@ const noInsulin = computed(() => {
 <template>
   <section class="card">
     <div class="head">
-      <h2>Glucose, insulin and carbs</h2>
+      <div class="title">
+        <h2>Overview</h2>
+        <button v-if="!noteFormOpen" type="button" class="add-note" @click="openNoteForm">+ Add note</button>
+      </div>
       <div class="toggles" role="group" aria-label="Chart layers">
         <label v-for="l in LAYERS" :key="l.key" class="toggle" :class="{ off: !shown[l.key] }">
           <input v-model="shown[l.key]" type="checkbox" />
@@ -426,14 +514,38 @@ const noInsulin = computed(() => {
         </label>
       </div>
     </div>
+    <form v-if="noteFormOpen" class="note-form" @submit.prevent="saveNote">
+      <label class="when">
+        Time
+        <input v-model="noteWhen" type="datetime-local" :max="maxWhen" required />
+      </label>
+      <label class="text">
+        Note
+        <textarea
+          ref="noteTextInput"
+          v-model="noteText"
+          rows="2"
+          :maxlength="NOTE_MAX_LENGTH"
+          placeholder="What happened? e.g. sick, stressful day, pizza, sensor compressed overnight"
+          required
+          @keydown.enter.exact.prevent="saveNote"
+        />
+      </label>
+      <div class="note-buttons">
+        <button type="submit" class="primary" :disabled="!noteText.trim() || addNote.isPending.value">Save note</button>
+        <button type="button" class="secondary" @click="noteFormOpen = false">Cancel</button>
+      </div>
+      <p v-if="addNote.isError.value" class="error">Could not save: {{ addNote.error.value?.message }}</p>
+    </form>
     <div :class="{ refreshing: glucose.isPlaceholderData.value }">
       <VChart :option="option" autoresize :style="{ height: `${HEIGHT}px` }" @datazoom="onZoom" />
     </div>
     <p class="muted note">
-      Grey band: target 3.9–10.0 mmol/L. Each bolus ▼ sits on the glucose line at the time it was
-      entered; bigger marker = more insulin. Carbs and units appear when zoomed to 2 days or less,
-      and in the tooltip. Basal (U/h) is the band along the bottom, with its own scale on the
-      right. Drag or scroll to zoom.
+      Grey band: target 3.9–10.0 mmol/L. Each bolus ▼ sits just below the glucose line at the
+      time it was entered (bigger marker = more insulin); notes are pins just above it. Amounts
+      and note text appear when zoomed to 2 days or less, and in the tooltip. Basal (U/h) is the
+      band along the bottom, with its own scale on the right. Drag or scroll to zoom. Edit or
+      delete notes under Entries.
       <template v-if="glucose.data.value?.bucket_minutes">
         Long window: glucose shown as {{ glucose.data.value.bucket_minutes }}-minute averages.
       </template>
@@ -453,6 +565,94 @@ const noInsulin = computed(() => {
 }
 .head h2 {
   margin: 0;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.add-note {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.add-note:hover {
+  border-color: var(--ink-2);
+}
+.note-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--hairline);
+  margin-bottom: 8px;
+}
+.note-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.note-form .text {
+  flex: 1 1 320px;
+}
+.note-form input,
+.note-form textarea {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 5px 8px;
+  resize: vertical;
+}
+.note-buttons {
+  display: flex;
+  gap: 8px;
+}
+.note-buttons button {
+  font: inherit;
+  font-size: 0.875rem;
+  border-radius: 8px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.note-buttons .primary {
+  background: var(--ink);
+  color: var(--surface);
+  border: 1px solid var(--ink);
+  font-weight: 600;
+}
+.note-buttons .secondary {
+  background: transparent;
+  color: var(--ink);
+  border: 1px solid var(--hairline);
+}
+.note-buttons button:disabled {
+  opacity: 0.5;
+}
+.note-form input:focus-visible,
+.note-form textarea:focus-visible,
+.note-buttons button:focus-visible,
+.add-note:focus-visible {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 2px;
+}
+.error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--critical);
+  font-size: 0.85rem;
 }
 .toggles {
   display: flex;
@@ -506,6 +706,12 @@ const noInsulin = computed(() => {
   height: 10px;
   border-radius: 2px;
   opacity: 0.6;
+}
+.mark.notes {
+  width: 10px;
+  height: 10px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
 }
 .mark.sets {
   width: 3px;

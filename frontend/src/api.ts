@@ -97,6 +97,12 @@ export interface InfusionHistory {
   }
 }
 
+export interface Note {
+  id: number
+  ts: number
+  text: string
+}
+
 export interface UserSettings {
   infusion_set_interval_days: number
 }
@@ -170,6 +176,12 @@ export const api = {
       change,
     ),
   deleteInfusionChange: (id: number) => request<void>('DELETE', `/api/infusion-sets/${id}`),
+  /** All notes when no range is given. */
+  notes: (r?: Range) => get<Note[]>('/api/notes', r ? rangeParams(r) : {}),
+  addNote: (note: { ts?: string; text: string }) => request<Note>('POST', '/api/notes', {}, note),
+  updateNote: (id: number, update: { ts?: string; text?: string }) =>
+    request<Note>('PATCH', `/api/notes/${id}`, {}, update),
+  deleteNote: (id: number) => request<void>('DELETE', `/api/notes/${id}`),
   settings: () => get<UserSettings>('/api/settings'),
   saveSettings: (update: Partial<UserSettings>) =>
     request<UserSettings>('PUT', '/api/settings', {}, update),

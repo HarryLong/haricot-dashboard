@@ -32,14 +32,14 @@ const metrics = useQuery({
 
     <StatsGrid />
 
+    <GlucoseChart :range="range" />
+
     <div class="grid two">
       <TimeInRanges :metrics="metrics.data.value" />
       <AgpChart :range="range" />
     </div>
 
     <InsulinSection />
-
-    <GlucoseChart :range="range" />
   </div>
 </template>
 

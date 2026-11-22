@@ -105,6 +105,7 @@ def test_missing_configuration_fails_closed(client, monkeypatch):
         "/api/infusion-sets/status",
         "/api/infusion-sets?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z",
         "/api/settings",
+        "/api/notes",
     ],
 )
 def test_all_private_endpoints_are_protected(client, path):
@@ -118,6 +119,10 @@ def test_private_writes_are_protected(client):
     assert r.status_code == 403
     r = client.put("/api/settings", json={"infusion_set_interval_days": 3}, headers=VIA_CLOUDFLARE)
     assert r.status_code == 403
+    assert client.post("/api/notes", json={"text": "x"}, headers=VIA_CLOUDFLARE).status_code == 403
+    r = client.patch("/api/notes/1", json={"text": "x"}, headers=VIA_CLOUDFLARE)
+    assert r.status_code == 403
+    assert client.delete("/api/notes/1", headers=VIA_CLOUDFLARE).status_code == 403
 
 
 def test_public_endpoints_stay_public(client):

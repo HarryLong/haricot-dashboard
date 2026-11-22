@@ -9,7 +9,15 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import glucose_api, health, infusion_api, insulin_api, nightscout, user_settings
+from app import (
+    glucose_api,
+    health,
+    infusion_api,
+    insulin_api,
+    nightscout,
+    notes_api,
+    user_settings,
+)
 from app.auth import require_access
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -24,6 +32,7 @@ app.include_router(nightscout.router)
 app.include_router(glucose_api.router)
 app.include_router(insulin_api.router)
 app.include_router(infusion_api.router)
+app.include_router(notes_api.router)
 app.include_router(user_settings.router)
 
 

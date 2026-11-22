@@ -175,6 +175,18 @@ class InfusionSetChange(Base):
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
 
 
+class Note(Base):
+    """A free-text note at a point in time ("something particular happened")."""
+
+    __tablename__ = "note"
+    __table_args__ = (Index("ix_note_ts", "ts"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(TS)
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
 class Job(Base):
     """Work queue for the worker (no Redis at this scale)."""
 

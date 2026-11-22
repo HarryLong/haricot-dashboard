@@ -19,6 +19,8 @@ export interface Palette {
   basal: string
   /** Infusion set changes (categorical slot 7, violet). */
   setChange: string
+  /** Custom notes (categorical slot 3, aqua). */
+  note: string
   bands: { veryLow: string; low: string; inRange: string; high: string; veryHigh: string }
   targetFill: string
   agp: { outer: string; inner: string; median: string }
@@ -38,6 +40,7 @@ const LIGHT: Palette = {
   carbs: '#1baf7a',
   basal: '#eda100',
   setChange: '#6250d6',
+  note: '#1baf7a',
   bands: {
     veryLow: '#9b1c1c',
     low: '#e34948',
@@ -63,6 +66,7 @@ const DARK: Palette = {
   carbs: '#199e70',
   basal: '#c98500',
   setChange: '#9085e9',
+  note: '#199e70',
   bands: {
     veryLow: '#ad2f2f',
     low: '#e27070',

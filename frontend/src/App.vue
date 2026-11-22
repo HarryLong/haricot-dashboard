@@ -14,7 +14,7 @@ const settings = ref<InstanceType<typeof SettingsDialog>>()
 const route = useRoute()
 const { state } = useInfusionStatus()
 const showBanner = computed(
-  () => !['/', '/infusion-sets'].includes(route.path) && (state.value === 'soon' || state.value === 'overdue'),
+  () => !['/', '/entries'].includes(route.path) && (state.value === 'soon' || state.value === 'overdue'),
 )
 
 // Flag the browser tab while a set change is overdue.
@@ -29,7 +29,7 @@ watchEffect(() => {
       <strong class="brand">Glucose</strong>
       <nav>
         <RouterLink to="/">Dashboard</RouterLink>
-        <RouterLink to="/infusion-sets">Infusion sets</RouterLink>
+        <RouterLink to="/entries">Entries</RouterLink>
       </nav>
       <button type="button" class="gear" aria-label="Settings" title="Settings" @click="settings?.open()">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">

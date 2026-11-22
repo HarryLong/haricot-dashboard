@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Infusion sets: manage entries only (record, add past, edit, delete). Statistics live on
-// the dashboard.
+// Entries: manage what is entered by hand (infusion set changes, notes): record, add past,
+// edit, delete. Statistics live on the dashboard.
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, ref } from 'vue'
 
 import { api, type InfusionChange } from '../api'
 import InfusionReminder from '../components/InfusionReminder.vue'
+import NotesManager from '../components/NotesManager.vue'
 import { fmtDays, toLocalInput, useRecordChange } from '../infusion'
 import { fmtDateTime } from '../units'
 
@@ -71,10 +72,11 @@ const errorText = (e: Error | null) =>
 
 <template>
   <div class="stack">
+    <h2 class="group-title">Infusion sets</h2>
     <InfusionReminder variant="card" />
 
     <section class="card">
-      <h2>Add a change you didn't record at the time</h2>
+      <h2>Add a set change you didn't record at the time</h2>
       <form class="add" @submit.prevent="addPast">
         <label>
           Changed at
@@ -158,10 +160,19 @@ const errorText = (e: Error | null) =>
       <p v-else-if="all.isPending.value" class="muted">Loading…</p>
       <p v-else class="muted">No set changes recorded yet.</p>
     </section>
+
+    <h2 class="group-title">Notes</h2>
+    <NotesManager />
   </div>
 </template>
 
 <style scoped>
+.group-title {
+  margin: 8px 0 -4px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--ink);
+}
 .count {
   font-weight: 400;
 }
