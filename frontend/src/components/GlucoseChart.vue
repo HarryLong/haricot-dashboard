@@ -572,8 +572,6 @@ const noInsulin = computed(() => {
 }
 .head h2 {
   margin: 0;
-  font-size: 1.05rem;
-  color: var(--ink);
 }
 .title {
   display: flex;

@@ -67,9 +67,9 @@ body {
 
 .card h2 {
   margin: 0 0 10px;
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 600;
-  color: var(--ink-2);
+  color: var(--ink);
 }
 
 /* Collapsed section: no gap under its title. */

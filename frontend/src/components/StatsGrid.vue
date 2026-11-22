@@ -68,7 +68,7 @@ const countByType = computed(() => {
 </script>
 
 <template>
-  <section aria-labelledby="stats-title">
+  <section class="card" aria-labelledby="stats-title">
     <div class="head">
       <h2 id="stats-title" class="title">
         <SectionToggle id="stats" title="Statistics" />
@@ -129,7 +129,7 @@ const countByType = computed(() => {
         </template>
       </div>
     </div>
-    <p v-else-if="metrics.data.value" class="card muted">
+    <p v-else-if="metrics.data.value" class="muted">
       No statistics to show: switch on a type above, or pick a window with data.
     </p>
   </section>
@@ -146,8 +146,6 @@ const countByType = computed(() => {
 }
 .title {
   margin: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
 }
 .filter {
   display: flex;
@@ -191,8 +189,10 @@ const countByType = computed(() => {
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 12px;
 }
+/* Tiles inside the Statistics card: page-coloured, so they read as tiles within the card. */
 .tile {
   padding: 12px 14px;
+  background: var(--page);
 }
 .label {
   font-size: 0.85rem;
