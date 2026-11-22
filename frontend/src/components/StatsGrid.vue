@@ -1,41 +1,61 @@
 <script setup lang="ts">
 // All statistics in one grid. The type filter buttons (Glucose, Insulin, Infusion sets) show
 // or hide individual tiles; nothing else on the page depends on them.
+// Compare mode: each tile shows period A, period B and the difference A − B.
 import { useQuery } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { computed, type ComputedRef } from 'vue'
 
-import { api } from '../api'
+import { api, type Range } from '../api'
 import { METRIC_INFO } from '../metricInfo'
 import { SECTIONS, shownSections } from '../sections'
-import { glucoseTiles, infusionTiles, insulinTiles } from '../stats'
-import { range, rangeKey } from '../window'
+import { diff, glucoseTiles, infusionTiles, insulinTiles, type Tile } from '../stats'
+import { range, rangeB, rangeKey, windowState } from '../window'
 import InfoText from './InfoText.vue'
 import InfoTip from './InfoTip.vue'
 
-// Same query keys as the charts, so the data is fetched once and shared.
-const metrics = useQuery({
-  queryKey: computed(() => ['metrics', ...rangeKey(range.value)]),
-  queryFn: () => api.metrics(range.value),
-})
-const insulin = useQuery({
-  queryKey: computed(() => ['insulin', ...rangeKey(range.value)]),
-  queryFn: () => api.insulin(range.value),
-})
-const infusion = useQuery({
-  queryKey: computed(() => ['infusion-history', ...rangeKey(range.value)]),
-  queryFn: () => api.infusionHistory(range.value),
-})
+/** All tiles for one period. Same query keys as the charts, so data is fetched once. */
+function useTiles(r: ComputedRef<Range>, enabled: ComputedRef<boolean>) {
+  const metrics = useQuery({
+    queryKey: computed(() => ['metrics', ...rangeKey(r.value)]),
+    queryFn: () => api.metrics(r.value),
+    enabled,
+  })
+  const insulin = useQuery({
+    queryKey: computed(() => ['insulin', ...rangeKey(r.value)]),
+    queryFn: () => api.insulin(r.value),
+    enabled,
+  })
+  const infusion = useQuery({
+    queryKey: computed(() => ['infusion-history', ...rangeKey(r.value)]),
+    queryFn: () => api.infusionHistory(r.value),
+    enabled,
+  })
+  const tiles = computed<Tile[]>(() => [
+    ...glucoseTiles(metrics.data.value),
+    ...insulinTiles(insulin.data.value?.days),
+    ...infusionTiles(infusion.data.value),
+  ])
+  const refreshing = computed(
+    () =>
+      metrics.isPlaceholderData.value ||
+      insulin.isPlaceholderData.value ||
+      infusion.isPlaceholderData.value,
+  )
+  return { tiles, refreshing, metrics }
+}
 
-const all = computed(() => [
-  ...glucoseTiles(metrics.data.value),
-  ...insulinTiles(insulin.data.value?.days),
-  ...infusionTiles(infusion.data.value),
-])
+const compare = computed(() => windowState.compare)
+const a = useTiles(range, computed(() => true))
+const b = useTiles(rangeB, compare)
+const metrics = a.metrics
+
+const all = a.tiles
 const tiles = computed(() => all.value.filter((t) => shownSections[t.type]))
-const refreshing = computed(
-  () =>
-    metrics.isPlaceholderData.value || insulin.isPlaceholderData.value || infusion.isPlaceholderData.value,
-)
+const tilesB = computed(() => new Map(b.tiles.value.map((t) => [t.label, t])))
+const refreshing = computed(() => a.refreshing.value || (compare.value && b.refreshing.value))
+
+const dateFmt = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' })
+const fmtRange = (r: Range) => `${dateFmt.format(r.from)} – ${dateFmt.format(new Date(r.to.getTime() - 1))}`
 const countByType = computed(() => {
   const counts: Record<string, number> = {}
   for (const t of all.value) counts[t.type] = (counts[t.type] ?? 0) + 1
@@ -46,7 +66,13 @@ const countByType = computed(() => {
 <template>
   <section aria-labelledby="stats-title">
     <div class="head">
-      <h2 id="stats-title" class="title">Statistics</h2>
+      <h2 id="stats-title" class="title">
+        Statistics
+        <span v-if="compare" class="legend muted">
+          <span class="tag">A</span> {{ fmtRange(range) }} vs <span class="tag b">B</span>
+          {{ fmtRange(rangeB) }} · Δ = A − B
+        </span>
+      </h2>
       <div class="filter" role="group" aria-label="Show statistics for">
         <button
           v-for="s in SECTIONS"
@@ -71,13 +97,31 @@ const countByType = computed(() => {
             <InfoText :info="METRIC_INFO[tile.label]!" />
           </InfoTip>
         </div>
-        <div class="value">{{ tile.value }}</div>
-        <div v-if="tile.detail" class="detail muted">{{ tile.detail }}</div>
-        <div v-if="tile.target" class="target">
-          <span v-if="tile.ok === true" class="ok">✓ on target</span>
-          <span v-else-if="tile.ok === false" class="miss">▲ {{ tile.miss }}</span>
-          <span class="muted">{{ tile.target }}</span>
-        </div>
+        <template v-if="compare">
+          <div class="value"><span class="tag">A</span>{{ tile.value }}</div>
+          <div class="value-b"><span class="tag b">B</span>{{ tilesB.get(tile.label)?.value ?? '–' }}</div>
+          <div
+            v-for="d in [diff(tile, tilesB.get(tile.label))]"
+            :key="tile.label + 'd'"
+            class="delta"
+            :class="d?.verdict"
+          >
+            <template v-if="d">
+              Δ {{ d.text }}
+              <span v-if="d.verdict === 'better'" class="verdict">✓ better</span>
+              <span v-else-if="d.verdict === 'worse'" class="verdict">▲ worse</span>
+            </template>
+          </div>
+        </template>
+        <template v-else>
+          <div class="value">{{ tile.value }}</div>
+          <div v-if="tile.detail" class="detail muted">{{ tile.detail }}</div>
+          <div v-if="tile.target" class="target">
+            <span v-if="tile.ok === true" class="ok">✓ on target</span>
+            <span v-else-if="tile.ok === false" class="miss">▲ {{ tile.miss }}</span>
+            <span class="muted">{{ tile.target }}</span>
+          </div>
+        </template>
       </div>
     </div>
     <p v-else-if="metrics.data.value" class="card muted">
@@ -176,5 +220,47 @@ const countByType = computed(() => {
 .refreshing {
   opacity: 0.6;
   transition: opacity 0.2s;
+}
+.legend {
+  font-size: 0.85rem;
+  font-weight: 400;
+  margin-left: 12px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 4px;
+  border: 1px solid var(--ink-2);
+  color: var(--ink);
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: middle;
+}
+.tag.b {
+  background: var(--hairline);
+}
+.value-b {
+  font-size: 1.1rem;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+.delta {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.delta.better {
+  color: var(--good);
+}
+.delta.worse {
+  color: var(--critical);
+}
+.verdict {
+  margin-left: 4px;
 }
 </style>

@@ -31,6 +31,10 @@ export const windowState = reactive({
   custom: null as [Date, Date] | null,
   /** Advances every minute so rolling windows move with time. */
   now: Date.now(),
+  /** Compare mode: statistics for period A (the window above) against period B. */
+  compare: false,
+  compareMode: 'previous' as 'previous' | 'custom',
+  compareCustom: null as [Date, Date] | null,
 })
 
 setInterval(() => (windowState.now = Date.now()), 60_000)
@@ -57,6 +61,20 @@ export const range = computed<Range>(() => {
   const preset = PRESETS.find((p) => p.value === windowState.preset) ?? PRESETS[2]!
   const to = new Date(Math.ceil(windowState.now / 60_000) * 60_000)
   return { from: new Date(to.getTime() - preset.hours * 3_600_000), to }
+})
+
+/** Period B for compare mode: the same length right before A, or custom whole days. */
+export const rangeB = computed<Range>(() => {
+  if (windowState.compareMode === 'custom' && windowState.compareCustom) {
+    const [start, end] = windowState.compareCustom
+    return {
+      from: new Date(start.getFullYear(), start.getMonth(), start.getDate()),
+      to: new Date(end.getFullYear(), end.getMonth(), end.getDate() + 1),
+    }
+  }
+  const a = range.value
+  const length = a.to.getTime() - a.from.getTime()
+  return { from: new Date(a.from.getTime() - length), to: new Date(a.from) }
 })
 
 /** Stable query-key part for a range. */
