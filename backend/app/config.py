@@ -22,6 +22,14 @@ class Settings(BaseSettings):
     public_base_url: str = ""
     app_timezone: str = "Europe/Zurich"
 
+    # Cloudflare Access token check on private endpoints (see app/auth.py).
+    cf_access_team_domain: str = ""  # e.g. restless-silence-8d8d.cloudflareaccess.com
+    cf_access_aud: str = ""  # Application Audience (AUD) tag of the main application
+    allowed_email: str = ""  # if set, the token's email must match
+    # Dev only: accept requests that did not come through Cloudflare (no CF-Ray header),
+    # i.e. from this machine via 127.0.0.1:8000. Never set on the Pi.
+    allow_local_without_access: bool = False
+
     @property
     def database_url(self) -> URL:
         return URL.create(

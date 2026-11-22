@@ -21,6 +21,11 @@ os.environ["POSTGRES_HOST"] = os.environ.get("TEST_POSTGRES_HOST", "127.0.0.1")
 os.environ["POSTGRES_PORT"] = os.environ.get("TEST_POSTGRES_PORT", "5433")
 os.environ["POSTGRES_DB"] = "glucose_test"
 os.environ["NS_API_SECRET"] = "test-secret"
+os.environ["CF_ACCESS_TEAM_DOMAIN"] = "test.cloudflareaccess.com"
+os.environ["CF_ACCESS_AUD"] = "test-aud"
+os.environ["ALLOWED_EMAIL"] = "me@example.com"
+# Requests without a CF-Ray header pass, as on the dev PC; test_auth.py sends CF-Ray.
+os.environ["ALLOW_LOCAL_WITHOUT_ACCESS"] = "true"
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402

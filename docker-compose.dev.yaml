@@ -15,6 +15,9 @@ services:
              --reload --reload-dir /app/app"
     environment:
       WATCHFILES_FORCE_POLLING: "true"   # file events don't cross the Windows bind mount reliably
+      # Accept requests that did not come through Cloudflare (127.0.0.1:8000, Vite proxy).
+      # Requests via the tunnel still need a valid Access token.
+      ALLOW_LOCAL_WITHOUT_ACCESS: "true"
     volumes:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
