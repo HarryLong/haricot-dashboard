@@ -14,7 +14,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
 - Milestone 3 done: GDH uploads live to `POST /api/v1/entries` (`backend/app/nightscout.py`,
   `backend/app/glucose.py`). GDH sends ~every 5 min; occasional 10–20 min gaps come from GDH's side.
-- Next: milestone 4, Glooko importer and the 90-day backfill.
+- Milestone 4 done: Glooko importer (`backend/app/glooko.py`, CLI only for now:
+  `cmd /c "docker compose exec -T app python -m app.glooko - < path\to\export.zip"`);
+  90-day sample imported. Upload endpoint waits for Cloudflare Access.
+- Next: milestone 5, glucose dashboard. Turn on Cloudflare Access before any endpoint that
+  returns health data is reachable through the tunnel.
 
 ## Layout and commands
 
@@ -47,7 +51,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   Do not point GDH at a placeholder that answers 200 — it would skip those readings forever.
 - Glucose stored as integer mg/dL, UTC `timestamptz`; display in mmol/L (÷ 18.016).
 - Glooko CSV timestamps are naive **Europe/Zurich** local time (convert to UTC);
-  the DST fall-back hour is ambiguous. Files identified by header row, first line is metadata, BOM present.
+  the DST fall-back hour is ambiguous (glucose there is dropped, insulin kept as summer time).
+  Files identified by header row, first line is metadata, BOM present.
+- Glooko daily totals can disagree with the bolus/basal rows (export defect); don't trust them blindly.
+- Edit files with the Edit/Write tools, never PowerShell `Get-Content`/`Set-Content`
+  (5.1 reads UTF-8 as ANSI and writes CRLF + BOM; it garbled `docs/architecture.md` once).
 - GDH vs Glooko glucose dedup: readings within ±2 min are the same reading; GDH wins.
 - Glucose dashboard = all glucose + insulin data. Fitness dashboard reuses those
   components (time-range props) and overlays Strava streams. Keep them as shared components.

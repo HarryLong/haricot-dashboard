@@ -95,9 +95,14 @@ Parsing rules:
 - Skip the BOM and the first metadata line (`Name:…,Date Range:…`); never store the name.
 - Identify files by header row, not filename.
 - **Timestamps are naive Europe/Zurich local time.** Convert to UTC on import. Evidence: daily totals at 23:00 every day across the DST change; bolus sums per local day match totals within ~0.2 U.
-- **DST fall-back hour is ambiguous** (e.g. two readings at 02:03 on 25 Oct). Prefer GDH readings for that hour; otherwise keep one value per timestamp.
-- Drop exact duplicate rows (12 in the sample).
+- **DST fall-back hour is ambiguous.** Rows are sorted by naive local time, so the two passes through 02:00–02:59 are interleaved and cannot be told apart (in the sample only 6 of 12 slots have both readings). Glucose readings in that hour are **dropped** (~18 readings/year; an honest gap beats a fake sawtooth). Boluses, basal and pump events there are kept and assigned to the first pass (summer time); daily totals are unaffected. Spring-forward (non-existent) times are converted with the pre-transition offset.
+- Drop exact duplicate rows in every file before anything else (7 in the sample).
+- Several boluses in the same minute (4 in the sample, e.g. a correction plus a carb bolus) are **merged**: units and carbs summed. Rows with 0 U and no carbs are skipped; 0 g carbs is stored as null.
+- Basal segments with identical start and duration but different rates (8 in the sample): first row wins (display only).
+- Daily totals carry float noise (`12.199999999999996`); rounded to 0.01 U. The daily row (stamped 23:00) covers the local date it is stamped on.
 - Basal reconstructed from segments is ~8% under Glooko's daily basal totals; use daily totals for TDD and splits, segments only for the curve.
+- **Daily totals are not always consistent with the detail rows** (3 of 89 days in the sample): on 20 Oct the daily row says 1.06 U total / 0 U bolus while 11.5 U of boluses and 19.4 U of basal segments are present; on 18 Sep and 2 Nov the daily bolus total exceeds the listed boluses by 1.0 and 3.0 U. The import stores what Glooko exports (verified against the raw CSV); the Insulin page should flag days where the daily row and the detail rows disagree.
+- Glooko CGM timestamps are the GDH timestamps truncated to the minute (GDH is 21–24 s later in the overlap) with identical values except mmol rounding (±2 mg/dL). This confirms both the UTC conversion and the ±2 min dedup window.
 - Carbs come from the bolus file (670 of 686 boluses carry carbs).
 - Sensor label varies (`CamAPS Dexcom G7`, `CamAPS Dexcom G6`); keep it per reading.
 
@@ -146,7 +151,7 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 | GET | `/api/activities?year=` | Activity list with summary fields |
 | GET | `/api/activities/{id}` | Activity, streams, aligned glucose, glucose summary |
 | GET | `/api/stats/year?year=` | YTD distance, elevation, time, count; same date last year |
-| POST | `/api/import/glooko` | Upload a Glooko zip; returns an `import_run` with counts |
+| POST | `/api/import/glooko` | Upload a Glooko zip; returns an `import_run` with counts. Not exposed until Cloudflare Access is on; until then import with the CLI: `python -m app.glooko <zip or ->` in the `app` container |
 | GET | `/strava/connect`, `/strava/callback` | OAuth flow |
 | POST | `/api/strava/backfill` | Start the history backfill |
 | GET | `/api/health` | DB reachable, last reading age, last Strava sync, worker alive (heartbeat < 90 s). `503` only if the DB is unreachable (it is the app's Docker healthcheck) |
@@ -155,7 +160,7 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 
 - `fetch_activity(id)`: queued by the webhook; fetch activity + streams, upsert.
 - `strava_backfill`: page through history, throttled by Strava's rate-limit headers; resumable.
-- `glooko_import(file)`: parse and upsert (run inline for v1 if fast enough).
+- `glooko_import(file)`: parse and upsert, run inline (90 days ≈ 37k rows in a few seconds), all-or-nothing in one transaction; every attempt is logged in `import_run` with counts or the error. Code: `backend/app/glooko.py`.
 - Nightly: Strava reconciliation (catch missed webhooks, last 7 days) and database backup.
 
 - Every 30 s: heartbeat into `setting` (`worker.heartbeat`).
@@ -282,7 +287,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
 - [x] Frontend stack: decided (Vue 3, ECharts, PrimeVue).
-- [ ] Glucose dedup window between GDH and Glooko: ±2 min assumed; verify on real overlapping data.
+- [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
 - [x] Off-Pi backup destination: Proton Drive via rclone, dedicated account, age-encrypted (see Deployment → Backups).
 - [ ] Pi storage: replacing the 10-year-old HDD with a small USB SSD (120–256 GB) is recommended; old HDD could serve as a PC-side backup disk.
@@ -292,7 +297,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 1. Tunnel smoke test with placeholder container (done 2026-11-22).
 2. Skeleton: compose file, FastAPI app, Postgres, Alembic, `/api/health` (done 2026-11-22; full schema created in migration `0001`).
 3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (done 2026-11-22: first upload stored 276 readings covering 24 h, ~5-min cadence).
-4. Glooko importer and the 90-day backfill.
+4. Glooko importer and the 90-day backfill (done 2026-11-22: 25,596 readings, 682 boluses, 10,357 basal segments, 89 daily totals, 8 pump events).
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
