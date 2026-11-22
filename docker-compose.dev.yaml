@@ -1,0 +1,25 @@
+# Development additions (prototype PC only). Enabled via COMPOSE_FILE in .env:
+#   COMPOSE_FILE=docker-compose.yaml;docker-compose.dev.yaml   (";" on Windows, ":" on Linux)
+# Mounts the backend source so code changes apply without rebuilding the image.
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"   # for tests run on the host (uv run pytest)
+
+  app:
+    command: >
+      sh -c "alembic upgrade head &&
+             exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+             --proxy-headers --forwarded-allow-ips='*'
+             --reload --reload-dir /app/app"
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"   # file events don't cross the Windows bind mount reliably
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+
+  worker:
+    # No auto-reload: `docker compose restart worker` after changing worker code.
+    volumes:
+      - ./backend/app:/app/app

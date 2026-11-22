@@ -12,18 +12,23 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   answers through the tunnel; full schema created by Alembic migration `0001`.
 - Domain `haricot.dev` on Cloudflare; only `glucose-dev.haricot.dev` → `http://app:8000` is routed.
 - Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
-- Next: milestone 3, GDH ingestion (`POST /api/v1/entries`).
+- Milestone 3: `POST /api/v1/entries` implemented and tested (`backend/app/nightscout.py`,
+  `backend/app/glucose.py`). Remaining: set `NS_API_SECRET`, configure GDH, confirm live readings.
 
 ## Layout and commands
 
 - `backend/` (uv project): `app/` (FastAPI `main.py`, `worker.py`, `models.py`, `config.py`),
   `alembic/versions/`. `Dockerfile` and `docker-compose.yaml` at the repo root.
 - Run stack: `docker compose up -d --build`. Logs: `docker compose logs -f app worker`.
+  On the PC, `.env` sets `COMPOSE_FILE` to include `docker-compose.dev.yaml`: source is mounted,
+  `app` auto-reloads, `worker` needs `docker compose restart worker`, db on `127.0.0.1:5433`.
+  Changing `.env` needs `docker compose up -d` (recreate), not just restart.
+- Tests (from `backend/`, stack running): `uv run pytest`. Uses database `glucose_test`.
+  Use `127.0.0.1`, not `localhost`, for host → container connections (::1 hangs on Windows).
 - Lint (from `backend/`): `uv run ruff check . ; uv run ruff format .`
 - New migration: edit `models.py`, then
-  `docker compose exec app alembic revision --autogenerate -m "..."` (files appear in the
-  container only; the source is copied into the image, not mounted, so write the migration
-  in `backend/alembic/versions/` and rebuild). `docker compose exec app alembic check`
+  `docker compose exec app alembic revision --autogenerate -m "..."` (lands in
+  `backend/alembic/versions/` through the dev mount). `docker compose exec app alembic check`
   verifies models and migrations match.
 
 ## Stack

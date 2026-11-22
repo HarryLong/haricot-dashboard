@@ -107,7 +107,7 @@ All timestamps are stored as UTC `timestamptz`; glucose is stored as integer mg/
 
 | Table | Key columns | Other columns | Unique key / notes |
 | --- | --- | --- | --- |
-| `glucose_reading` | `ts` | `mgdl` int, `source` (gdh, glooko), `sensor` text, `trend` text null | Unique on `ts`. On insert, a reading within ±2 min of an existing one is the same reading; GDH wins over Glooko |
+| `glucose_reading` | `ts` | `mgdl` int, `source` (gdh, glooko), `sensor` text, `trend` text null | Unique on `ts`. A GDH and a Glooko reading within ±2 min are the same reading; GDH wins (an incoming GDH reading deletes Glooko readings within ±2 min; the Glooko import will skip readings within ±2 min of a GDH one). GDH readings among themselves dedupe on exact `ts` only, since GDH may send one per minute. `trend` = GDH `direction` (Dexcom label); `sensor` is null for GDH |
 | `bolus` | `ts` | `units` numeric, `carbs_g` numeric null, `source` | Unique on `ts` |
 | `basal_segment` | `ts_start` | `duration_min` int, `rate_u_per_h` numeric | Unique on `ts_start` + `duration_min`; display only |
 | `insulin_daily_total` | `local_date` | `basal_u`, `bolus_u`, `total_u` | Unique on `local_date` (Europe/Zurich day) |
@@ -130,7 +130,7 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 
 | Method | Path | Caller | Behaviour |
 | --- | --- | --- | --- |
-| POST | `/api/v1/entries` | GDH | Verify `api-secret`; upsert readings; always answer `200` with `[]` on success, `401` on bad secret |
+| POST | `/api/v1/entries` | GDH | Verify `api-secret` (SHA1 hex of the trimmed secret, case-insensitive; always `401` while `NS_API_SECRET` is unset); store readings; answer `200` with `[]` on success, `401` on bad secret, `422` on malformed JSON. Single unusable entries (non-`sgv` type, value outside 10–1000 mg/dL, no timestamp) are skipped and logged without failing the batch |
 | GET | `/strava/webhook` | Strava | Verify `hub.verify_token`; echo `{"hub.challenge": …}` |
 | POST | `/strava/webhook` | Strava | Queue a fetch job for the activity id; answer `200` within 2 s |
 
@@ -211,6 +211,8 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 
 Development: Vite dev server on the PC proxies `/api` to FastAPI, so the frontend hot-reloads while the backend runs in Docker.
 
+Backend development: `docker-compose.dev.yaml` (enabled on the PC via `COMPOSE_FILE` in `.env`) mounts `backend/app` and `backend/alembic` into the containers, runs uvicorn with `--reload`, and publishes Postgres on `127.0.0.1:5433`. Tests (`uv run pytest` in `backend/`) create a separate `glucose_test` database there, apply the Alembic migrations, and hit the API through FastAPI's TestClient.
+
 ## Deployment
 
 One compose file runs unchanged on the Windows PC (prototype) and the Raspberry Pi (production); only `.env` differs.
@@ -271,7 +273,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 1. Tunnel smoke test with placeholder container (done 2026-11-22).
 2. Skeleton: compose file, FastAPI app, Postgres, Alembic, `/api/health` (done 2026-11-22; full schema created in migration `0001`).
-3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev`.
+3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (endpoint done 2026-11-22; waiting on secret + phone setup).
 4. Glooko importer and the 90-day backfill.
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
 6. Strava OAuth, webhook, backfill.
