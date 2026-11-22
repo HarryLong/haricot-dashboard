@@ -9,9 +9,10 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 ## Status (2026-11-22)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
-- Public address: `https://diabetes.haricot.dev` (was `glucose-dev.haricot.dev`; same hostname
-  will later point at the Pi). Domain `haricot.dev` on Cloudflare, tunnel `glucose-dev` → `http://app:8000`.
-  App name shown in the UI: "Diabetes".
+- Public addresses (same app, same tunnel `glucose-dev` → `http://app:8000`; later pointed at the Pi):
+  `https://diabetes.haricot.dev` = diabetes side + GDH uploads; `https://fitness.haricot.dev` =
+  fitness side + Strava callback/webhook (`FITNESS_BASE_URL`). The frontend chooses the side by
+  hostname (`frontend/src/site.ts`). Was `glucose-dev.haricot.dev` until 2026-11-22.
 - Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
 - Milestone 3 done: GDH uploads live to `POST /api/v1/entries` (`backend/app/nightscout.py`,
   `backend/app/glucose.py`). GDH sends ~every 5 min; occasional 10–20 min gaps come from GDH's side.

@@ -6,28 +6,35 @@ import InfusionReminder from './components/InfusionReminder.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import { useInfusionStatus } from './infusion'
 import { sessionExpired } from './session'
+import { isFitnessSite, otherSiteUrl, SITE_NAME } from './site'
 
 const reload = () => window.location.reload()
 const settings = ref<InstanceType<typeof SettingsDialog>>()
 
-// Reminder banner on pages that don't already show the infusion card.
+// Reminder banner on diabetes pages that don't already show the infusion card.
 const route = useRoute()
 const { state } = useInfusionStatus()
 const showBanner = computed(
-  () => !['/', '/entries'].includes(route.path) && (state.value === 'soon' || state.value === 'overdue'),
+  () =>
+    !isFitnessSite &&
+    !['/', '/entries'].includes(route.path) &&
+    (state.value === 'soon' || state.value === 'overdue'),
 )
 
 // Flag the browser tab while a set change is overdue.
 watchEffect(() => {
-  document.title = state.value === 'overdue' ? '▲ Set change overdue · Diabetes' : 'Diabetes'
+  document.title = state.value === 'overdue' ? `▲ Set change overdue · ${SITE_NAME}` : SITE_NAME
 })
 </script>
 
 <template>
   <header class="topbar">
     <div class="page topbar-inner">
-      <strong class="brand">Diabetes</strong>
-      <nav>
+      <strong class="brand">{{ SITE_NAME }}</strong>
+      <nav v-if="isFitnessSite">
+        <a :href="otherSiteUrl()">Diabetes dashboard</a>
+      </nav>
+      <nav v-else>
         <RouterLink to="/">Dashboard</RouterLink>
         <RouterLink to="/entries">Entries</RouterLink>
         <RouterLink to="/data">Data</RouterLink>
@@ -56,7 +63,15 @@ watchEffect(() => {
   </div>
 
   <main class="page">
-    <RouterView />
+    <section v-if="isFitnessSite" class="card coming">
+      <h2>Fitness dashboard</h2>
+      <p>
+        Coming soon: your Strava activities with glucose, insulin and notes overlaid, year-to-date
+        totals and comparisons with last year.
+      </p>
+      <p><a :href="otherSiteUrl()">Go to the diabetes dashboard</a></p>
+    </section>
+    <RouterView v-else />
   </main>
 
   <SettingsDialog ref="settings" />
@@ -113,6 +128,12 @@ nav a.router-link-exact-active {
 .gear:focus-visible {
   outline: 2px solid var(--ink-2);
   outline-offset: 2px;
+}
+.coming p {
+  margin: 0 0 10px;
+}
+.coming a {
+  color: var(--ink);
 }
 .session {
   margin-bottom: 16px;

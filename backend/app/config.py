@@ -19,7 +19,8 @@ class Settings(BaseSettings):
     strava_verify_token: str = ""
     app_encryption_key: str = ""
 
-    public_base_url: str = ""
+    # Public base URL of the fitness side; Strava's OAuth callback and webhook use it.
+    fitness_base_url: str = ""
     app_timezone: str = "Europe/Zurich"
 
     # Cloudflare Access token check on private endpoints (see app/auth.py).

@@ -70,8 +70,8 @@ GDH settings: Transfer → Nightscout → URL `https://diabetes.haricot.dev` (th
 
 ### Strava
 
-- **OAuth (once):** "Connect Strava" button → Strava consent → redirect to `/strava/callback` → store access + refresh token (scope `activity:read_all`).
-- **Webhook:** subscription to `/strava/webhook`. Strava first sends a `GET` with `hub.challenge` that we echo. Then each new/updated/deleted activity triggers a small `POST` (`object_type`, `object_id`, `aspect_type`, `owner_id`), no ride data.
+- **OAuth (once):** "Connect Strava" button → Strava consent → redirect to `https://fitness.haricot.dev/strava/callback` (`FITNESS_BASE_URL`; the Strava API app's "Authorization Callback Domain" is `fitness.haricot.dev`) → store access + refresh token (scope `activity:read_all`).
+- **Webhook:** subscription to `https://fitness.haricot.dev/strava/webhook`. Strava first sends a `GET` with `hub.challenge` that we echo. Then each new/updated/deleted activity triggers a small `POST` (`object_type`, `object_id`, `aspect_type`, `owner_id`), no ride data.
 - **Fetch:** worker calls `GET /activities/{id}` and `GET /activities/{id}/streams` (keys: time, distance, latlng, altitude, velocity_smooth, heartrate, cadence, watts, temp, moving, grade_smooth). Outbound, no tunnel needed.
 - **Backfill:** paged `GET /athlete/activities`, throttled under 200 requests / 15 min and 2,000 / day.
 - **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models. This binds data **obtained through the Strava API**, so Strava-API data is never exposed through our MCP server. For AI analysis of rides, use **Strava's own MCP server**: its policy lets subscribers "access the Strava MCP in connection with their personal use of their own Strava data … and … bring their own AI Application to interact with their own data through the Strava MCP" (subject to the operational requirements on the Strava developer site). The agent connects to both MCP servers and combines them (see "AI access (MCP)"). Fallback if that ever changes: the user's own non-API exports (Strava bulk export, bike-computer FIT files).
@@ -294,7 +294,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | | Prototype | Production |
 | --- | --- | --- |
 | Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from an external HDD |
-| Hostname | `diabetes.haricot.dev` (was `glucose-dev.haricot.dev` until 2026-11-22) | the same `diabetes.haricot.dev`: at the move, the route is switched to the Pi's tunnel, so GDH, bookmarks and the Access setup don't change |
+| Hostnames | `diabetes.haricot.dev` (diabetes side, GDH uploads) and `fitness.haricot.dev` (fitness side, Strava OAuth callback and webhook); both route to the same `app` (was `glucose-dev.haricot.dev` until 2026-11-22) | the same two hostnames: at the move, their routes are switched to the Pi's tunnel, so GDH, Strava, bookmarks and the Access setup don't change |
 | Tunnel | `glucose-dev` | separate tunnel, e.g. `glucose-pi` |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
 
@@ -309,7 +309,15 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 **Cloudflare Access**
 
-Set up 2026-11-22 (moved forward from milestone 8, before any endpoint returns health data); hostname `diabetes.haricot.dev` since 2026-11-22 (first `glucose-dev.haricot.dev`). The Access applications keep their AUD tags when their domain is edited, so `CF_ACCESS_AUD` doesn't change with the hostname.
+Set up 2026-11-22 (moved forward from milestone 8, before any endpoint returns health data); first on `glucose-dev.haricot.dev`, then split into two hostnames:
+
+| Access application | Hostname / path | Policy |
+| --- | --- | --- |
+| Main (whole app) | `diabetes.haricot.dev` and `fitness.haricot.dev`, empty path | `Only me` (both hostnames in the **same** application: one login, one AUD tag) |
+| GDH upload | `diabetes.haricot.dev/api/v1/entries` | `Public (bypass)` |
+| Strava webhook | `fitness.haricot.dev/strava/webhook` | `Public (bypass)` |
+
+The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind Access: it is reached by my own browser right after logging in to Strava. The Access applications keep their AUD tags when their domains are edited, so `CF_ACCESS_AUD` doesn't change. The frontend picks the side by hostname (`frontend/src/site.ts`): `fitness.*` shows the fitness side (a placeholder until milestone 7), everything else the diabetes side.
 
 **Changing the hostname safely** (GDH follows redirects, see below): add the new hostname to the tunnel and to all three Access applications **alongside** the old one; check that `POST https://<new>/api/v1/entries` returns 401 (not 302); only then change GDH's URL (this resets its upload marker, so it re-sends 24 h, harmlessly); check a new `GDH upload:` log line; then remove the old hostname from tunnel and Access.
 
