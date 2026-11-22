@@ -24,9 +24,11 @@ BOLUS_TOLERANCE_U = 0.5  # daily bolus total vs sum of boluses
 BASAL_MIN_RATIO = 0.5  # daily basal total vs basal from segments (segments run ~8% low)
 
 
-def is_consistent(day: dict[str, Any]) -> bool:
+def is_consistent(day: dict[str, Any]) -> bool | None:
+    """True/False = daily row agrees/disagrees with the detail rows; None = no daily row
+    (e.g. the last, partial day of an export), which is not a mismatch."""
     if day["total_u"] is None:
-        return day["bolus_from_rows_u"] == 0 and day["basal_from_segments_u"] == 0
+        return None
     if abs(day["bolus_u"] - day["bolus_from_rows_u"]) > BOLUS_TOLERANCE_U:
         return False
     segments = day["basal_from_segments_u"]

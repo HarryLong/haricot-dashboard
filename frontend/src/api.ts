@@ -1,0 +1,104 @@
+// Typed access to the private API. All glucose values are mg/dL; timestamps are epoch ms.
+
+export interface GlucoseSeries {
+  bucket_minutes: number
+  ts: number[]
+  mgdl: number[]
+}
+
+export interface Latest {
+  ts: number | null
+  mgdl: number | null
+  trend: string | null
+  age_s: number | null
+  delta_5min_mgdl: number | null
+}
+
+export interface Metrics {
+  readings: number
+  coverage_pct: number
+  time_very_low_pct?: number
+  time_low_pct?: number
+  time_in_range_pct?: number
+  time_in_tight_range_pct?: number
+  time_high_pct?: number
+  time_very_high_pct?: number
+  mean_mgdl?: number
+  sd_mgdl?: number
+  cv_pct?: number
+  gmi_pct?: number
+  gmi_mmol_mol?: number
+  gri?: number
+  gri_hypo?: number
+  gri_hyper?: number
+  lbgi?: number
+  hbgi?: number
+  low_episodes?: number
+  high_episodes?: number
+}
+
+export interface Agp {
+  slot_minutes: number
+  minutes: number[]
+  p5: (number | null)[]
+  p25: (number | null)[]
+  p50: (number | null)[]
+  p75: (number | null)[]
+  p95: (number | null)[]
+  days: number
+}
+
+export interface InsulinDay {
+  date: string
+  basal_u: number | null
+  bolus_u: number | null
+  total_u: number | null
+  bolus_from_rows_u: number
+  basal_from_segments_u: number
+  carbs_g: number
+  bolus_count: number
+  /** null = Glooko has no daily row for this day (e.g. last, partial day of an export) */
+  consistent: boolean | null
+}
+
+export interface Insulin {
+  boluses: { ts: number[]; units: number[]; carbs_g: (number | null)[] }
+  basal: { ts: number[]; duration_min: number[]; rate_u_per_h: number[] }
+  pump_events: { ts: number; type: string }[]
+  days: InsulinDay[]
+}
+
+/** The Cloudflare Access session expired (API calls get redirected to the login page). */
+export class SessionExpired extends Error {}
+
+async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+  const url = new URL(path, window.location.origin)
+  for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  let response: Response
+  try {
+    response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'manual' })
+  } catch {
+    // A redirect to the Access login on another origin surfaces as a network error.
+    throw new SessionExpired('Session expired')
+  }
+  if (response.type === 'opaqueredirect' || response.status === 403) {
+    throw new SessionExpired('Session expired')
+  }
+  if (!response.ok) throw new Error(`${response.status} ${path}`)
+  return (await response.json()) as T
+}
+
+export interface Range {
+  from: Date
+  to: Date
+}
+
+const rangeParams = (r: Range) => ({ from: r.from.toISOString(), to: r.to.toISOString() })
+
+export const api = {
+  glucose: (r: Range) => get<GlucoseSeries>('/api/glucose', rangeParams(r)),
+  latest: () => get<Latest>('/api/glucose/latest'),
+  metrics: (r: Range) => get<Metrics>('/api/metrics', rangeParams(r)),
+  agp: (r: Range) => get<Agp>('/api/agp', rangeParams(r)),
+  insulin: (r: Range) => get<Insulin>('/api/insulin', rangeParams(r)),
+}

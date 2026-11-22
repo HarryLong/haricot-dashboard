@@ -22,7 +22,7 @@ A self-hosted web app that stores my CGM history, shows live glucose metrics ove
 | Insulin and carbs | Manual Glooko export upload (zip), optional | Glooko API not offered to private customers |
 | Activities | Strava API (OAuth + webhook + streams) | Strava is where all rides land, including Zwift |
 | Backend | Python, FastAPI | Good fit for data processing |
-| Frontend | TypeScript, Vue 3 + Vite, ECharts (vue-echarts), PrimeVue, TanStack Query | Already know Vue; readable months later; ECharts handles large zoomable time series and synced axes; PrimeVue gives ready-made components and date pickers |
+| Frontend | TypeScript, Vue 3 + Vite, ECharts (vue-echarts), TanStack Query; plain HTML controls (no component library) | Already know Vue; readable months later; ECharts handles large zoomable time series and synced axes. PrimeVue was planned but dropped on 2026-11-22: v5 moved to a commercial "PrimeUI" licence (free Community licence with a key and yearly renewal, banner without it), and only two simple controls were needed |
 | Database | PostgreSQL | Simple, robust; ~105k glucose rows a year |
 | Hosting | Docker Compose on a Raspberry Pi; prototype on the Windows PC | Cheap, same compose file both places |
 | Public access | Cloudflare Tunnel (`haricot.dev`), Cloudflare Access for the dashboard | No port forwarding, no DDNS, free |
@@ -187,7 +187,7 @@ All metrics are computed server-side in Python over the selected window (presets
 | CV | SD / mean × 100 | ≤ 36% |
 | GRI | Glycemia Risk Index, 0–100 | lower is better |
 | LBGI / HBGI | Kovatchev low/high risk indices | LBGI < 2.5 |
-| Coverage | readings / expected (window ÷ 5 min) | ≥ 70% |
+| Coverage | time covered by readings (each counts up to 5 min) / window length; time-based so 1-min GDH readings can't push it over 100% | ≥ 70% |
 | Episodes | count of lows (< 3.9 for ≥ 15 min) and highs (> 13.9 for ≥ 15 min) | — |
 
 Formulas:
@@ -202,7 +202,16 @@ Extras for later: overnight-only TIR (00:00–06:00), day-of-week and hour-of-da
 
 ## Frontend
 
-A Vue 3 + TypeScript single-page app built with Vite and served by FastAPI. Charts: ECharts via `vue-echarts` (zoomable time axes, synced y-axes). Components: PrimeVue. Data fetching: TanStack Query for Vue.
+A Vue 3 + TypeScript single-page app built with Vite and served by FastAPI. Charts: ECharts via `vue-echarts` (zoomable time axes, synced y-axes). Controls: plain HTML. Data fetching: TanStack Query for Vue (previous data held, dimmed, while a new window loads). Code: `frontend/`.
+
+Chart conventions (implemented in milestone 5):
+
+- No dual y-axes. The history chart is four strips sharing one time axis, zoom and crosshair: glucose (mmol/L, target band 3.9–10.0), bolus (U), carbs (g), basal (U/h); pump events as marked lines on the glucose strip.
+- Fixed entity colours (light/dark): glucose blue, bolus orange, carbs aqua, basal amber; same everywhere.
+- Glucose ranges use a diverging scale: dark red / red (lows) | neutral grey (in range) | amber / dark amber (highs). Red/green was rejected: green next to red fails colour-blind separation. Light and dark steps were validated separately (colour-blind and normal-vision separation pass); range colours always come with labels and values.
+- The AGP is only drawn for windows of 7 days or more (14 recommended); it has a table view. The time-in-ranges list doubles as its table.
+- API values are mg/dL; the frontend converts to mmol/L (`src/units.ts`). Long windows (> 14 days) get averaged glucose (30 min for 90 days) to keep ~5,000 points.
+- Dark mode follows the system setting.
 
 The app has two dashboards plus a data page. The **glucose dashboard** holds all glucose and insulin data. The **fitness dashboard** reuses its components (glucose chart, insulin and carb markers, basal strip) for an activity's time window and overlays Strava data on top. Building those as shared Vue components, each taking a time range, keeps the two pages consistent.
 
@@ -214,7 +223,7 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 | Fitness dashboard | Activity detail | Glucose chart, bolus/carb markers and basal strip for the ride window (− 1 h to + 6 h), with Strava streams overlaid on a shared time axis: heart rate, power, speed, altitude/grade, cadence; selectable series; map for outdoor rides; glucose summary (at start, min, drop rate, 2 h / 6 h after) |
 | Data | Data | Glooko zip upload with import results; Strava connect/backfill status; data health (last GDH reading, gaps, coverage) |
 
-Development: Vite dev server on the PC proxies `/api` to FastAPI, so the frontend hot-reloads while the backend runs in Docker.
+Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`, needs Node LTS) proxies `/api` to FastAPI on `127.0.0.1:8000`, so the frontend hot-reloads while the backend runs in Docker. Without local Node, build in a container: `docker run --rm -v ${PWD}/frontend:/app -v glucose-fe-node-modules:/app/node_modules -w /app node:24-alpine npm run build`. The Docker image builds the frontend in its own Node stage and FastAPI serves it (SPA fallback to `index.html`).
 
 Backend development: `docker-compose.dev.yaml` (enabled on the PC via `COMPOSE_FILE` in `.env`) mounts `backend/app` and `backend/alembic` into the containers, runs uvicorn with `--reload`, and publishes Postgres on `127.0.0.1:5433`. Tests (`uv run pytest` in `backend/`) create a separate `glucose_test` database there, apply the Alembic migrations, and hit the API through FastAPI's TestClient.
 
@@ -256,7 +265,7 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 - Application for the whole hostname (empty path) with `Only me`; separate applications for paths `api/v1/entries` and `strava/webhook` with `Public (bypass)`. The more specific path wins. Bypassed requests are not logged by Cloudflare; the app's own secrets protect them.
 - Verified: `/api/health` and `/` redirect (302) to the Access login; `POST /api/v1/entries` reaches the app (401 without secret); `/api/v1/entriesX` is still protected.
 - **GDH follows redirects** (Android HttpURLConnection turns a redirected POST into a GET), so a missing bypass makes GDH treat the Access login page (200) as a successful upload and drop those readings. Happened once during setup (one reading lost). After any Access or tunnel change, check `POST /api/v1/entries` returns 401, not 302.
-- Planned: the app validates the `Cf-Access-Jwt-Assertion` header on private endpoints, so a broken Access policy fails closed.
+- The app validates the `Cf-Access-Jwt-Assertion` header on every private endpoint (`backend/app/auth.py`): RS256 signature against the team's public keys, AUD tag of the main application, issuer, and `ALLOWED_EMAIL`. Missing configuration fails closed (403). Requests without a `CF-Ray` header (only possible from the host itself, since the port is bound to 127.0.0.1) are accepted only when `ALLOW_LOCAL_WITHOUT_ACCESS=true`, set in the dev compose file only. Exempt: `/api/v1/entries`, `/strava/webhook` (own secrets) and `/api/health` (Docker healthcheck).
 
 **Secrets** (in `.env`, never committed; see `.env.example`): `TUNNEL_TOKEN`, `NS_API_SECRET`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_VERIFY_TOKEN`, `POSTGRES_PASSWORD`, `APP_ENCRYPTION_KEY` (for stored Strava tokens).
 
@@ -293,7 +302,7 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 **Open questions**
 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
-- [x] Frontend stack: decided (Vue 3, ECharts, PrimeVue).
+- [x] Frontend stack: decided (Vue 3, ECharts; PrimeVue dropped for licensing).
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
 - [x] Off-Pi backup destination: Proton Drive via rclone, dedicated account, age-encrypted (see Deployment → Backups).
@@ -305,7 +314,7 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 2. Skeleton: compose file, FastAPI app, Postgres, Alembic, `/api/health` (done 2026-11-22; full schema created in migration `0001`).
 3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (done 2026-11-22: first upload stored 276 readings covering 24 h, ~5-min cadence).
 4. Glooko importer and the 90-day backfill (done 2026-11-22: 25,596 readings, 682 boluses, 10,357 basal segments, 89 daily totals, 8 pump events).
-5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
+5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs (done 2026-11-22: Overview and Insulin pages, Access JWT check in the app).
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
 8. Backups, multi-arch images; move to the Pi (Cloudflare Access for the dev host done early, 2026-11-22; repeat for the production host).

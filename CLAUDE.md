@@ -19,7 +19,10 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   90-day sample imported. Upload endpoint waits for Cloudflare Access.
 - Cloudflare Access on (2026-11-22): whole host requires login (One-time PIN, policy `Only me`);
   Bypass apps for paths `api/v1/entries` and `strava/webhook` (policy `Public (bypass)`).
-- Next: milestone 5, glucose dashboard (plus app-side validation of the Access JWT).
+- Milestone 5 done: Overview (current value, metric tiles, time in ranges, AGP, history chart
+  with bolus/carbs/basal strips) and Insulin pages; private API checks the Access JWT
+  (`backend/app/auth.py`; needs `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ALLOWED_EMAIL` in `.env`).
+- Next: milestone 6, Strava OAuth, webhook, backfill.
 
 ## Layout and commands
 
@@ -32,6 +35,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Tests (from `backend/`, stack running): `uv run pytest`. Uses database `glucose_test`.
   Use `127.0.0.1`, not `localhost`, for host → container connections (::1 hangs on Windows).
 - Lint (from `backend/`): `uv run ruff check . ; uv run ruff format .`
+- Frontend (`frontend/`): `npm run dev` (Vite on :5173, proxies `/api` to 127.0.0.1:8000),
+  `npm run build` (vue-tsc type-check + build). Without local Node, run npm in
+  `node:24-alpine` with `node_modules` in the `glucose-fe-node-modules` volume.
+- Charts: no dual y-axes; fixed entity colours and the validated range palette live in
+  `frontend/src/theme.ts`. Check new charts against the dataviz skill and look at a screenshot.
 - New migration: edit `models.py`, then
   `docker compose exec app alembic revision --autogenerate -m "..."` (lands in
   `backend/alembic/versions/` through the dev mount). `docker compose exec app alembic check`
@@ -40,7 +48,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 ## Stack
 
 - Backend: Python 3.12, FastAPI, PostgreSQL 16, Alembic, APScheduler (worker).
-- Frontend: Vue 3 + TypeScript + Vite, ECharts (`vue-echarts`), PrimeVue, TanStack Query (Vue).
+- Frontend: Vue 3 + TypeScript + Vite, ECharts (`vue-echarts`), TanStack Query (Vue), plain HTML
+  controls. **No PrimeVue** (v5 is commercially licensed; dropped). npm installs use
+  `--before=<date ≥ 2 weeks ago>`.
 - Runtime: Docker Compose — services `cloudflared`, `app`, `worker`, `db`.
   Same compose file on the PC (prototype) and a Raspberry Pi (production, model TBD).
 

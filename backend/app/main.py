@@ -1,9 +1,13 @@
 """FastAPI app: API, webhooks and (later) the built frontend."""
 
 import logging
+import os
+from pathlib import Path
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import glucose_api, health, insulin_api, nightscout
 from app.auth import require_access
@@ -24,3 +28,20 @@ app.include_router(insulin_api.router)
 @app.get("/api/openapi.json", include_in_schema=False, dependencies=[Depends(require_access)])
 def openapi() -> dict:
     return app.openapi()
+
+
+# Built frontend (Vue SPA). It holds no data itself: everything comes from the private API.
+# Registered last so API routes win; unknown /api/... paths stay 404 instead of the SPA.
+FRONTEND_DIST = Path(os.environ.get("FRONTEND_DIST", "/app/frontend_dist"))
+
+if (FRONTEND_DIST / "index.html").is_file():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path.startswith(("api/", "strava/")):
+            raise HTTPException(status_code=404)
+        file = (FRONTEND_DIST / path).resolve()
+        if path and file.is_file() and FRONTEND_DIST.resolve() in file.parents:
+            return FileResponse(file)
+        return FileResponse(FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

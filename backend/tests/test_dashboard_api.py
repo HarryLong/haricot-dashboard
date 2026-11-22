@@ -132,7 +132,17 @@ def test_insulin_flags_inconsistent_days(client, session):
     assert days["2026-10-20"]["consistent"] is False
     assert days["2026-10-20"]["bolus_from_rows_u"] == 11.5
     assert days["2026-10-20"]["basal_from_segments_u"] == 10.0
+    assert "2026-10-21" not in days  # window ends at 21 Oct 00:00 local
     assert body["boluses"]["units"] == [5.0, 11.5]
     assert body["boluses"]["carbs_g"] == [40.0, None]
     assert body["basal"]["rate_u_per_h"] == [1.0]
     assert body["pump_events"] == [{"ts": ms(local(20, 3)), "type": "Occlusion"}]
+
+
+def test_day_without_daily_row_is_not_a_mismatch(client, session):
+    ts = datetime(2026, 11, 21, 10, tzinfo=UTC)
+    session.add(Bolus(ts=ts, units=Decimal("2"), carbs_g=None, source="glooko"))
+    session.commit()
+    body = client.get(f"/api/insulin?{q(ts - timedelta(hours=1), ts + timedelta(hours=1))}").json()
+    assert body["days"][0]["consistent"] is None
+    assert body["days"][0]["total_u"] is None
