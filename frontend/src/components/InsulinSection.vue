@@ -1,17 +1,14 @@
 <script setup lang="ts">
-// Dashboard section "Insulin": daily dose and carbs for the selected window. Glooko's daily
-// totals sometimes disagree with the individual boluses and basal segments; such days are
-// flagged rather than silently trusted.
+// Insulin and carbs per day for the selected window (charts + daily table). The averages
+// are tiles in the statistics grid. Glooko's daily totals sometimes disagree with the
+// individual boluses and basal segments; such days are flagged rather than silently trusted.
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import { api, type InsulinDay } from '../api'
 import { VChart } from '../echarts'
-import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
 import { range, rangeKey } from '../window'
-import InfoText from './InfoText.vue'
-import InfoTip from './InfoTip.vue'
 
 const insulin = useQuery({
   queryKey: computed(() => ['insulin', ...rangeKey(range.value)]),
@@ -21,26 +18,7 @@ const insulin = useQuery({
 const showTable = ref(false)
 const days = computed<InsulinDay[]>(() => insulin.data.value?.days ?? [])
 const withTotals = computed(() => days.value.filter((d) => d.total_u != null))
-const consistent = computed(() => withTotals.value.filter((d) => d.consistent === true))
 const flagged = computed(() => days.value.filter((d) => d.consistent === false))
-
-const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null)
-
-const summary = computed(() => {
-  const c = consistent.value
-  const tdd = avg(c.map((d) => d.total_u!))
-  const basal = avg(c.map((d) => d.basal_u!))
-  const bolusDays = days.value.filter((d) => d.bolus_count > 0)
-  return {
-    days: c.length,
-    tdd,
-    basal,
-    bolus: avg(c.map((d) => d.bolus_u!)),
-    basalShare: tdd && basal != null ? (100 * basal) / tdd : null,
-    carbs: avg(bolusDays.map((d) => d.carbs_g)),
-    boluses: avg(bolusDays.map((d) => d.bolus_count)),
-  }
-})
 
 const dayLabel = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -168,40 +146,6 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
     </p>
 
     <template v-else-if="insulin.data.value">
-      <div class="tiles">
-        <div class="card tile">
-          <div class="label">
-            Total daily dose
-            <InfoTip label="About total daily dose"><InfoText :info="METRIC_INFO['Total daily dose']!" /></InfoTip>
-          </div>
-          <div class="value">{{ fmt(summary.tdd) }} U</div>
-          <div class="muted small">average of {{ summary.days }} days</div>
-        </div>
-        <div class="card tile">
-          <div class="label">
-            Basal / bolus
-            <InfoTip label="About basal and bolus"><InfoText :info="METRIC_INFO['Basal / bolus']!" /></InfoTip>
-          </div>
-          <div class="value">{{ fmt(summary.basal) }} / {{ fmt(summary.bolus) }} U</div>
-          <div class="muted small">basal {{ fmt(summary.basalShare, 0) }}% of total</div>
-        </div>
-        <div class="card tile">
-          <div class="label">
-            Carbs
-            <InfoTip label="About carbs"><InfoText :info="METRIC_INFO['Carbs']!" /></InfoTip>
-          </div>
-          <div class="value">{{ fmt(summary.carbs, 0) }} g/day</div>
-          <div class="muted small">entered with boluses</div>
-        </div>
-        <div class="card tile">
-          <div class="label">
-            Boluses
-            <InfoTip label="About boluses"><InfoText :info="METRIC_INFO['Boluses']!" /></InfoTip>
-          </div>
-          <div class="value">{{ fmt(summary.boluses) }} /day</div>
-        </div>
-      </div>
-
       <div v-if="flagged.length" class="card notice" role="note">
         <strong class="warn">▲ {{ flagged.length }} day{{ flagged.length > 1 ? 's' : '' }} with inconsistent Glooko totals</strong>
         <span class="muted">
@@ -268,11 +212,6 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
 </template>
 
 <style scoped>
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
-}
 .charts {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -282,15 +221,6 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
   .charts {
     grid-template-columns: 1fr;
   }
-}
-.label {
-  font-size: 0.85rem;
-  color: var(--ink-2);
-  font-weight: 600;
-}
-.value {
-  font-size: 1.5rem;
-  font-weight: 600;
 }
 .small {
   font-size: 0.8rem;

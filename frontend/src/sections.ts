@@ -1,4 +1,4 @@
-// Which statistics groups the dashboard shows (type filter buttons), remembered per browser.
+// Which types of statistic tiles the dashboard shows (filter buttons), remembered per browser.
 
 import { reactive, watch } from 'vue'
 

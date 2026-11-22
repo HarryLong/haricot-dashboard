@@ -25,7 +25,8 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Infusion set changes (added after milestone 5): manual button + reminder + stats
   (`backend/app/infusion_api.py`, `frontend/src/infusion.ts`); settings dialog backed by
   `backend/app/user_settings.py`.
-- Frontend pages: Dashboard (`/`, all statistics, type filter buttons) and Infusion sets
+- Frontend pages: Dashboard (`/`: all statistics as tiles in one grid; the Glucose / Insulin /
+  Infusion sets buttons filter tiles only, never page sections) and Infusion sets
   (`/infusion-sets`, manage entries only). The user records real set changes: browser/screenshot
   tests against the dev stack use the real DB, so they may only modify or delete entries they
   created themselves (track their ids) and must clean them up.
