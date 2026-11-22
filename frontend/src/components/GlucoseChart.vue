@@ -26,20 +26,31 @@ const insulin = useQuery({
   queryKey: computed(() => ['insulin', ...rangeKey(props.range)]),
   queryFn: () => api.insulin(props.range),
 })
+const setChanges = useQuery({
+  queryKey: computed(() => ['infusion-chart', ...rangeKey(props.range)]),
+  queryFn: () => api.infusionHistory(props.range),
+})
 
 // --- layer toggles (remembered per browser) ------------------------------------------------
 
-type Layer = 'glucose' | 'bolus' | 'basal' | 'events'
+type Layer = 'glucose' | 'bolus' | 'basal' | 'sets' | 'events'
 const LAYERS: { key: Layer; label: string }[] = [
   { key: 'glucose', label: 'Glucose' },
   { key: 'bolus', label: 'Bolus & carbs' },
   { key: 'basal', label: 'Basal' },
+  { key: 'sets', label: 'Set changes' },
   { key: 'events', label: 'Pump alarms' },
 ]
 const STORAGE_KEY = 'glucose.chart.layers'
 
 function loadLayers(): Record<Layer, boolean> {
-  const all: Record<Layer, boolean> = { glucose: true, bolus: true, basal: true, events: true }
+  const all: Record<Layer, boolean> = {
+    glucose: true,
+    bolus: true,
+    basal: true,
+    sets: true,
+    events: true,
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}')
     for (const key of Object.keys(all) as Layer[]) {
@@ -212,6 +223,19 @@ const option = computed(() => {
       data: [
         { yAxis: TARGET_MMOL.low },
         { yAxis: TARGET_MMOL.high },
+        ...(shown.sets
+          ? (setChanges.data.value?.changes ?? []).map((c) => ({
+              xAxis: c.ts,
+              lineStyle: { color: p.setChange, width: 1.5, type: 'solid' },
+              label: {
+                show: true,
+                formatter: 'Set change',
+                color: p.ink2,
+                fontSize: 11,
+                position: 'insideEndTop',
+              },
+            }))
+          : []),
         ...(shown.events
           ? (ins?.pump_events ?? []).map((e) => ({
               xAxis: e.ts,
@@ -351,6 +375,12 @@ const option = computed(() => {
         }
         const r = basalAt(t)
         if (shown.basal && r != null) lines.push(`Basal: ${r} U/h`)
+        if (shown.sets) {
+          const tol = Math.max(5 * 60_000, visibleSpan() / 100)
+          for (const c of setChanges.data.value?.changes ?? []) {
+            if (Math.abs(c.ts - t) <= tol) lines.push(`Infusion set changed at ${fmtTime(c.ts)}`)
+          }
+        }
         return lines.join('<br>')
       },
     },
@@ -372,7 +402,7 @@ const option = computed(() => {
 
 const swatches = computed(() => {
   const p = palette.value
-  return { glucose: p.glucose, bolus: p.bolus, basal: p.basal, events: p.critical }
+  return { glucose: p.glucose, bolus: p.bolus, basal: p.basal, sets: p.setChange, events: p.critical }
 })
 
 const noInsulin = computed(() => {
@@ -476,6 +506,10 @@ const noInsulin = computed(() => {
   height: 10px;
   border-radius: 2px;
   opacity: 0.6;
+}
+.mark.sets {
+  width: 3px;
+  height: 12px;
 }
 .mark.events {
   width: 2px;

@@ -102,10 +102,20 @@ def test_missing_configuration_fails_closed(client, monkeypatch):
         "/api/agp?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z",
         "/api/insulin?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z",
         "/api/openapi.json",
+        "/api/infusion-sets/status",
+        "/api/infusion-sets?from=2026-11-01T00:00:00Z&to=2026-11-02T00:00:00Z",
+        "/api/settings",
     ],
 )
 def test_all_private_endpoints_are_protected(client, path):
     assert client.get(path, headers=VIA_CLOUDFLARE).status_code == 403
+
+
+def test_private_writes_are_protected(client):
+    assert client.post("/api/infusion-sets", json={}, headers=VIA_CLOUDFLARE).status_code == 403
+    assert client.delete("/api/infusion-sets/1", headers=VIA_CLOUDFLARE).status_code == 403
+    r = client.put("/api/settings", json={"infusion_set_interval_days": 3}, headers=VIA_CLOUDFLARE)
+    assert r.status_code == 403
 
 
 def test_public_endpoints_stay_public(client):

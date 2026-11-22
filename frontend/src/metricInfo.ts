@@ -139,6 +139,23 @@ export const METRIC_INFO: Record<string, Info> = {
       'Average grams of carbohydrate per day, as entered on the pump with boluses. Carbs eaten without an entry are not included.',
     ],
   },
+  'Set changes': {
+    text: ['Number of infusion set changes recorded in the selected window.'],
+  },
+  'Average wear time': {
+    text: [
+      'Average time between consecutive set changes (how long each set was worn), with the median below.',
+      'The first change in the window is compared with the last change before it, if there is one.',
+    ],
+  },
+  'Shortest / longest': {
+    text: ['Shortest and longest time a set was worn in this window.'],
+  },
+  'Late changes': {
+    text: [
+      'Sets worn longer than the configured interval plus 1 hour. Change the interval in Settings (gear icon, top right).',
+    ],
+  },
   Boluses: {
     text: ['Average number of boluses per day (meal and correction), counting entries with insulin.'],
   },

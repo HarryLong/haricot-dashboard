@@ -6,6 +6,7 @@ import { api } from '../api'
 import AgpChart from '../components/AgpChart.vue'
 import CurrentValue from '../components/CurrentValue.vue'
 import GlucoseChart from '../components/GlucoseChart.vue'
+import InfusionReminder from '../components/InfusionReminder.vue'
 import MetricTiles from '../components/MetricTiles.vue'
 import TimeInRanges from '../components/TimeInRanges.vue'
 import WindowSelector from '../components/WindowSelector.vue'
@@ -19,7 +20,10 @@ const metrics = useQuery({
 
 <template>
   <div class="stack">
-    <CurrentValue />
+    <div class="grid top">
+      <CurrentValue />
+      <InfusionReminder variant="card" />
+    </div>
     <WindowSelector />
     <div :class="{ refreshing: metrics.isPlaceholderData.value }">
       <MetricTiles :metrics="metrics.data.value" />
@@ -36,8 +40,13 @@ const metrics = useQuery({
 .two {
   grid-template-columns: minmax(280px, 1fr) minmax(0, 2fr);
 }
+.top {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+}
 @media (max-width: 900px) {
-  .two {
+  .two,
+  .top {
     grid-template-columns: 1fr;
   }
 }

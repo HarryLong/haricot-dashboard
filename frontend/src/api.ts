@@ -68,15 +68,60 @@ export interface Insulin {
   days: InsulinDay[]
 }
 
+export interface InfusionChange {
+  id: number
+  ts: number
+  note: string | null
+}
+
+export interface InfusionStatus {
+  last_change: InfusionChange | null
+  interval_days: number
+  age_s?: number
+  due_at: number | null
+  /** negative = overdue */
+  due_in_s: number | null
+}
+
+export interface InfusionHistory {
+  interval_days: number
+  changes: (InfusionChange & { interval_days: number | null })[]
+  stats: {
+    count: number
+    intervals: number
+    mean_days: number | null
+    median_days: number | null
+    min_days: number | null
+    max_days: number | null
+    late: number
+  }
+}
+
+export interface UserSettings {
+  infusion_set_interval_days: number
+}
+
 /** The Cloudflare Access session expired (API calls get redirected to the login page). */
 export class SessionExpired extends Error {}
 
-async function get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function request<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  path: string,
+  params: Record<string, string> = {},
+  body?: unknown,
+): Promise<T> {
   const url = new URL(path, window.location.origin)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
   let response: Response
   try {
-    response = await fetch(url, { headers: { Accept: 'application/json' }, redirect: 'manual' })
+    response = await fetch(url, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'manual',
+    })
   } catch {
     // A redirect to the Access login on another origin surfaces as a network error.
     throw new SessionExpired('Session expired')
@@ -84,9 +129,20 @@ async function get<T>(path: string, params: Record<string, string> = {}): Promis
   if (response.type === 'opaqueredirect' || response.status === 403) {
     throw new SessionExpired('Session expired')
   }
-  if (!response.ok) throw new Error(`${response.status} ${path}`)
-  return (await response.json()) as T
+  if (!response.ok) {
+    let detail = ''
+    try {
+      detail = JSON.stringify((await response.json()).detail ?? '')
+    } catch {
+      /* no JSON body */
+    }
+    throw new Error(`${response.status} ${path} ${detail}`.trim())
+  }
+  return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
+
+const get = <T>(path: string, params: Record<string, string> = {}) =>
+  request<T>('GET', path, params)
 
 export interface Range {
   from: Date
@@ -101,4 +157,17 @@ export const api = {
   metrics: (r: Range) => get<Metrics>('/api/metrics', rangeParams(r)),
   agp: (r: Range) => get<Agp>('/api/agp', rangeParams(r)),
   insulin: (r: Range) => get<Insulin>('/api/insulin', rangeParams(r)),
+  infusionStatus: () => get<InfusionStatus>('/api/infusion-sets/status'),
+  infusionHistory: (r: Range) => get<InfusionHistory>('/api/infusion-sets', rangeParams(r)),
+  recordInfusionChange: (change: { ts?: string; note?: string } = {}) =>
+    request<{ change: InfusionChange; created: boolean; status: InfusionStatus }>(
+      'POST',
+      '/api/infusion-sets',
+      {},
+      change,
+    ),
+  deleteInfusionChange: (id: number) => request<void>('DELETE', `/api/infusion-sets/${id}`),
+  settings: () => get<UserSettings>('/api/settings'),
+  saveSettings: (update: Partial<UserSettings>) =>
+    request<UserSettings>('PUT', '/api/settings', {}, update),
 }

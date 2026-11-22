@@ -163,6 +163,18 @@ class Setting(Base):
     updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), onupdate=func.now())
 
 
+class InfusionSetChange(Base):
+    """A pump infusion set change, recorded by hand (button in the dashboard)."""
+
+    __tablename__ = "infusion_set_change"
+    __table_args__ = (Index("ix_infusion_set_change_ts", "ts"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    ts: Mapped[datetime] = mapped_column(TS)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
 class Job(Base):
     """Work queue for the worker (no Redis at this scale)."""
 

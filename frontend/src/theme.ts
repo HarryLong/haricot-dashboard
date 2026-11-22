@@ -17,6 +17,8 @@ export interface Palette {
   bolus: string
   carbs: string
   basal: string
+  /** Infusion set changes (categorical slot 7, violet). */
+  setChange: string
   bands: { veryLow: string; low: string; inRange: string; high: string; veryHigh: string }
   targetFill: string
   agp: { outer: string; inner: string; median: string }
@@ -35,6 +37,7 @@ const LIGHT: Palette = {
   bolus: '#eb6834',
   carbs: '#1baf7a',
   basal: '#eda100',
+  setChange: '#6250d6',
   bands: {
     veryLow: '#9b1c1c',
     low: '#e34948',
@@ -59,6 +62,7 @@ const DARK: Palette = {
   bolus: '#d95926',
   carbs: '#199e70',
   basal: '#c98500',
+  setChange: '#9085e9',
   bands: {
     veryLow: '#ad2f2f',
     low: '#e27070',

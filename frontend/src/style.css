@@ -8,6 +8,7 @@
   --hairline: rgba(11, 11, 11, 0.1);
   --good: #006300;
   --critical: #d03b3b;
+  --warning: #fab219; /* status palette: always paired with an icon + label */
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.45;

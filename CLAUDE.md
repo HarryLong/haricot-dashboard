@@ -22,6 +22,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Milestone 5 done: Overview (current value, metric tiles, time in ranges, AGP, history chart
   with bolus/carbs/basal strips) and Insulin pages; private API checks the Access JWT
   (`backend/app/auth.py`; needs `CF_ACCESS_TEAM_DOMAIN`, `CF_ACCESS_AUD`, `ALLOWED_EMAIL` in `.env`).
+- Infusion set changes (added after milestone 5): manual button + reminder + stats
+  (`backend/app/infusion_api.py`, `frontend/src/infusion.ts`); settings dialog backed by
+  `backend/app/user_settings.py`. Screenshot tests must not leave entries in the real DB.
 - Next: milestone 6, Strava OAuth, webhook, backfill.
 
 ## Layout and commands
