@@ -72,6 +72,12 @@ body {
   color: var(--ink-2);
 }
 
+/* Collapsed section: no gap under its title. */
+.card h2:has(.section-toggle[aria-expanded='false']),
+.card .head:has(.section-toggle[aria-expanded='false']) {
+  margin-bottom: 0;
+}
+
 .muted {
   color: var(--muted);
 }

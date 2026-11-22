@@ -6,10 +6,13 @@ import { computed } from 'vue'
 import type { Metrics } from '../api'
 import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
+import { useCollapsed } from '../collapse'
 import InfoText from './InfoText.vue'
 import InfoTip from './InfoTip.vue'
+import SectionToggle from './SectionToggle.vue'
 
 const props = defineProps<{ metrics: Metrics | undefined }>()
+const collapsed = useCollapsed('tir')
 
 const rows = computed(() => {
   const m = props.metrics
@@ -36,11 +39,12 @@ function perDay(pct: number): string {
 
 <template>
   <section class="card">
-    <h2>
-      Time in ranges
+    <h2 :class="{ closed: collapsed }">
+      <SectionToggle id="tir" title="Time in ranges" />
       <InfoTip label="About time in ranges"><InfoText :info="METRIC_INFO['Time in ranges']!" /></InfoTip>
     </h2>
-    <template v-if="rows.length">
+    <template v-if="collapsed" />
+    <div v-else-if="rows.length" id="tir-body">
       <div class="bar" role="img" :aria-label="rows.map((r) => `${r.label} ${r.pct.toFixed(1)}%`).join(', ')">
         <div
           v-for="s in segments"
@@ -69,8 +73,8 @@ function perDay(pct: number): string {
           </tr>
         </tbody>
       </table>
-    </template>
-    <p v-else class="muted">No readings in this window.</p>
+    </div>
+    <p v-else id="tir-body" class="muted">No readings in this window.</p>
   </section>
 </template>
 

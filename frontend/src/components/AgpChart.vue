@@ -12,6 +12,10 @@ import { TARGET_MMOL, toMmol } from '../units'
 import { rangeKey } from '../window'
 import InfoText from './InfoText.vue'
 import InfoTip from './InfoTip.vue'
+import SectionToggle from './SectionToggle.vue'
+import { useCollapsed } from '../collapse'
+
+const collapsed = useCollapsed('agp')
 
 const props = defineProps<{ range: Range }>()
 
@@ -155,14 +159,15 @@ const tableRows = computed(() => {
 <template>
   <section class="card">
     <h2>
-      Daily pattern (AGP)
+      <SectionToggle id="agp" title="Daily pattern (AGP)" />
       <InfoTip label="About the daily pattern"><InfoText :info="METRIC_INFO['Daily pattern (AGP)']!" /></InfoTip>
     </h2>
-    <p v-if="tooShort" class="muted">
+    <template v-if="collapsed" />
+    <p v-else-if="tooShort" id="agp-body" class="muted">
       The daily pattern needs at least {{ MIN_DAYS }} days of data (14 recommended). Choose a
       longer window.
     </p>
-    <template v-else-if="agp.data.value && agp.data.value.days > 0">
+    <div v-else-if="agp.data.value && agp.data.value.days > 0" id="agp-body">
       <div :class="{ refreshing: agp.isPlaceholderData.value }">
         <VChart :option="option" autoresize style="height: 300px" />
       </div>
@@ -201,9 +206,9 @@ const tableRows = computed(() => {
           </tbody>
         </table>
       </div>
-    </template>
-    <p v-else-if="agp.isPending.value" class="muted">Loading…</p>
-    <p v-else class="muted">No readings in this window.</p>
+    </div>
+    <p v-else-if="agp.isPending.value" id="agp-body" class="muted">Loading…</p>
+    <p v-else id="agp-body" class="muted">No readings in this window.</p>
   </section>
 </template>
 

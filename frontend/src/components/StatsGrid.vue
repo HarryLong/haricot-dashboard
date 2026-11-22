@@ -10,8 +10,12 @@ import { METRIC_INFO } from '../metricInfo'
 import { SECTIONS, shownSections } from '../sections'
 import { diff, glucoseTiles, infusionTiles, insulinTiles, type Tile } from '../stats'
 import { range, rangeB, rangeKey, windowState } from '../window'
+import { useCollapsed } from '../collapse'
 import InfoText from './InfoText.vue'
 import InfoTip from './InfoTip.vue'
+import SectionToggle from './SectionToggle.vue'
+
+const collapsed = useCollapsed('stats')
 
 /** All tiles for one period. Same query keys as the charts, so data is fetched once. */
 function useTiles(r: ComputedRef<Range>, enabled: ComputedRef<boolean>) {
@@ -67,13 +71,13 @@ const countByType = computed(() => {
   <section aria-labelledby="stats-title">
     <div class="head">
       <h2 id="stats-title" class="title">
-        Statistics
-        <span v-if="compare" class="legend muted">
+        <SectionToggle id="stats" title="Statistics" />
+        <span v-if="compare && !collapsed" class="legend muted">
           <span class="tag">A</span> {{ fmtRange(range) }} vs <span class="tag b">B</span>
           {{ fmtRange(rangeB) }} · Δ = A − B
         </span>
       </h2>
-      <div class="filter" role="group" aria-label="Show statistics for">
+      <div v-if="!collapsed" class="filter" role="group" aria-label="Show statistics for">
         <button
           v-for="s in SECTIONS"
           :key="s.key"
@@ -89,7 +93,8 @@ const countByType = computed(() => {
       </div>
     </div>
 
-    <div v-if="tiles.length" class="tiles" :class="{ refreshing }">
+    <div v-if="collapsed" id="stats-body" hidden />
+    <div v-else-if="tiles.length" id="stats-body" class="tiles" :class="{ refreshing }">
       <div v-for="tile in tiles" :key="tile.label" class="card tile">
         <div class="label">
           {{ tile.label }}

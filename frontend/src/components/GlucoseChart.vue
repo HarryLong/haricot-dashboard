@@ -18,8 +18,11 @@ import { escapeHtml, NOTE_MAX_LENGTH, shorten, useNoteMutations } from '../notes
 import { palette } from '../theme'
 import { fmtDateTime, fmtTime, TARGET_MMOL, toMmol } from '../units'
 import { rangeKey } from '../window'
+import { useCollapsed } from '../collapse'
+import SectionToggle from './SectionToggle.vue'
 
 const props = defineProps<{ range: Range }>()
+const collapsed = useCollapsed('overview')
 
 const glucose = useQuery({
   queryKey: computed(() => ['glucose', ...rangeKey(props.range)]),
@@ -503,10 +506,12 @@ const noInsulin = computed(() => {
   <section class="card">
     <div class="head">
       <div class="title">
-        <h2>Overview</h2>
-        <button v-if="!noteFormOpen" type="button" class="add-note" @click="openNoteForm">+ Add note</button>
+        <h2><SectionToggle id="overview" title="Overview" /></h2>
+        <button v-if="!noteFormOpen && !collapsed" type="button" class="add-note" @click="openNoteForm">
+          + Add note
+        </button>
       </div>
-      <div class="toggles" role="group" aria-label="Chart layers">
+      <div v-if="!collapsed" class="toggles" role="group" aria-label="Chart layers">
         <label v-for="l in LAYERS" :key="l.key" class="toggle" :class="{ off: !shown[l.key] }">
           <input v-model="shown[l.key]" type="checkbox" />
           <span class="mark" :class="l.key" :style="{ '--c': swatches[l.key] }" />
@@ -514,6 +519,7 @@ const noInsulin = computed(() => {
         </label>
       </div>
     </div>
+    <div v-if="!collapsed" id="overview-body">
     <form v-if="noteFormOpen" class="note-form" @submit.prevent="saveNote">
       <label class="when">
         Time
@@ -551,6 +557,7 @@ const noInsulin = computed(() => {
       </template>
       <template v-if="noInsulin">No insulin data in this window (comes from Glooko imports).</template>
     </p>
+    </div>
   </section>
 </template>
 

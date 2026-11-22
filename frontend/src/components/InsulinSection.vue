@@ -1,15 +1,17 @@
 <script setup lang="ts">
-// Insulin and carbs per day for the selected window (charts + daily table). The averages
-// are tiles in the statistics grid. Glooko's daily totals sometimes disagree with the
-// individual boluses and basal segments; such days are flagged rather than silently trusted.
+// "Insulin" section: insulin and carbs per day for the selected window (two charts + daily
+// table), collapsible. The averages are tiles in the statistics grid.
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import { api, type InsulinDay } from '../api'
+import { useCollapsed } from '../collapse'
 import { VChart } from '../echarts'
 import { palette } from '../theme'
 import { range, rangeKey } from '../window'
+import SectionToggle from './SectionToggle.vue'
 
+const collapsed = useCollapsed('insulin')
 const insulin = useQuery({
   queryKey: computed(() => ['insulin', ...rangeKey(range.value)]),
   queryFn: () => api.insulin(range.value),
@@ -18,7 +20,6 @@ const insulin = useQuery({
 const showTable = ref(false)
 const days = computed<InsulinDay[]>(() => insulin.data.value?.days ?? [])
 const withTotals = computed(() => days.value.filter((d) => d.total_u != null))
-const flagged = computed(() => days.value.filter((d) => d.consistent === false))
 
 const dayLabel = (iso: string) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
@@ -45,19 +46,12 @@ const totalsOption = computed(() => {
       formatter: (params: { dataIndex: number }[]) => {
         const day = d[params[0]?.dataIndex ?? -1]
         if (!day) return ''
-        const lines = [
+        return [
           `<b>${dayLabel(day.date)}</b>`,
           `Basal: ${day.basal_u?.toFixed(1)} U`,
           `Bolus: ${day.bolus_u?.toFixed(1)} U`,
           `Total: ${day.total_u?.toFixed(1)} U`,
-        ]
-        if (day.consistent === false) {
-          lines.push(
-            `▲ Glooko daily row disagrees with details:`,
-            `boluses listed ${day.bolus_from_rows_u.toFixed(1)} U, basal segments ${day.basal_from_segments_u.toFixed(1)} U`,
-          )
-        }
-        return lines.join('<br>')
+        ].join('<br>')
       },
     },
     xAxis: { type: 'category', data: d.map((x) => dayLabel(x.date)), ...axisCommon },
@@ -81,13 +75,7 @@ const totalsOption = computed(() => {
         name: 'Bolus',
         type: 'bar',
         stack: 'tdd',
-        data: d.map((x) => ({
-          value: x.bolus_u,
-          label:
-            x.consistent === false
-              ? { show: true, position: 'top', formatter: '▲', color: p.critical, fontWeight: 'bold' }
-              : { show: false },
-        })),
+        data: d.map((x) => x.bolus_u),
         itemStyle: { color: p.bolus, borderRadius: [4, 4, 0, 0], borderColor: p.surface, borderWidth: 1 },
         barMaxWidth: 18,
       },
@@ -140,75 +128,58 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
 </script>
 
 <template>
-  <div class="stack">
-    <p v-if="insulin.data.value && days.length === 0" class="card muted">
+  <section class="card">
+    <h2><SectionToggle id="insulin" title="Insulin" /></h2>
+
+    <template v-if="collapsed" />
+    <p v-else-if="insulin.data.value && days.length === 0" id="insulin-body" class="muted">
       No insulin data in this window. Insulin and carbs come from Glooko exports.
     </p>
-
-    <template v-else-if="insulin.data.value">
-      <div v-if="flagged.length" class="card notice" role="note">
-        <strong class="warn">▲ {{ flagged.length }} day{{ flagged.length > 1 ? 's' : '' }} with inconsistent Glooko totals</strong>
-        <span class="muted">
-          ({{ flagged.map((d) => dayLabel(d.date)).join(', ') }}). The daily row disagrees with the
-          listed boluses or basal segments; these days are left out of the averages.
-        </span>
-      </div>
-
+    <div v-else-if="insulin.data.value" id="insulin-body">
       <div class="charts" :class="{ refreshing: insulin.isPlaceholderData.value }">
-        <section class="card">
-          <h2>Insulin per day</h2>
+        <div>
+          <h3>Insulin per day</h3>
           <VChart :option="totalsOption" autoresize style="height: 260px" />
-        </section>
-        <section class="card">
-          <h2>Carbs per day</h2>
+        </div>
+        <div>
+          <h3>Carbs per day</h3>
           <VChart :option="carbsOption" autoresize style="height: 260px" />
-        </section>
+        </div>
       </div>
 
-      <section class="card">
-        <h2>
-          Daily values
-          <button type="button" class="link" @click="showTable = !showTable">
-            {{ showTable ? 'hide' : 'show' }}
-          </button>
-        </h2>
-        <div v-if="showTable" class="table-scroll">
-          <table class="data">
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Basal U</th>
-                <th>Bolus U</th>
-                <th>Total U</th>
-                <th>Boluses listed U</th>
-                <th>Basal segments U</th>
-                <th>Carbs g</th>
-                <th>Boluses</th>
-                <th>Check</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="d in [...days].reverse()" :key="d.date">
-                <td>{{ dayLabel(d.date) }}</td>
-                <td>{{ fmt(d.basal_u) }}</td>
-                <td>{{ fmt(d.bolus_u) }}</td>
-                <td>{{ fmt(d.total_u) }}</td>
-                <td>{{ fmt(d.bolus_from_rows_u) }}</td>
-                <td>{{ fmt(d.basal_from_segments_u) }}</td>
-                <td>{{ fmt(d.carbs_g, 0) }}</td>
-                <td>{{ d.bolus_count }}</td>
-                <td>
-                  <span v-if="d.consistent === true" class="ok">✓</span>
-                  <span v-else-if="d.consistent === false" class="warn">▲ mismatch</span>
-                  <span v-else class="muted">no daily total</span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </template>
-  </div>
+      <h3 class="table-head">
+        Daily values
+        <button type="button" class="link" @click="showTable = !showTable">
+          {{ showTable ? 'hide' : 'show' }}
+        </button>
+      </h3>
+      <div v-if="showTable" class="table-scroll">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Day</th>
+              <th>Basal U</th>
+              <th>Bolus U</th>
+              <th>Total U</th>
+              <th>Carbs g</th>
+              <th>Boluses</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in [...days].reverse()" :key="d.date">
+              <td>{{ dayLabel(d.date) }}</td>
+              <td>{{ fmt(d.basal_u) }}</td>
+              <td>{{ fmt(d.bolus_u) }}</td>
+              <td>{{ fmt(d.total_u) }}</td>
+              <td>{{ fmt(d.carbs_g, 0) }}</td>
+              <td>{{ d.bolus_count }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <p v-else id="insulin-body" class="muted">Loading…</p>
+  </section>
 </template>
 
 <style scoped>
@@ -222,22 +193,14 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
     grid-template-columns: 1fr;
   }
 }
-.small {
-  font-size: 0.8rem;
-}
-.notice {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+h3 {
+  margin: 4px 0 6px;
   font-size: 0.9rem;
-}
-.warn {
-  color: var(--critical);
   font-weight: 600;
+  color: var(--ink-2);
 }
-.ok {
-  color: var(--good);
-  font-weight: 600;
+.table-head {
+  margin-top: 16px;
 }
 .refreshing {
   opacity: 0.6;
