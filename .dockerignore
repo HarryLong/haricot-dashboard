@@ -1,0 +1,16 @@
+# Keep secrets and personal data out of the build context.
+.env
+.env.*
+samples/
+data/
+backups/
+
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+.git/
+.vscode/
+docs/

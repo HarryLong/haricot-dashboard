@@ -1,0 +1,25 @@
+"""Worker heartbeat, stored in the `setting` table so /api/health can see it."""
+
+from datetime import UTC, datetime
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.models import Setting
+
+KEY = "worker.heartbeat"
+ALIVE_WITHIN_S = 90
+
+
+def beat(session: Session) -> None:
+    now = datetime.now(UTC).isoformat()
+    stmt = insert(Setting).values(key=KEY, value={"ts": now})
+    stmt = stmt.on_conflict_do_update(index_elements=[Setting.key], set_={"value": {"ts": now}})
+    session.execute(stmt)
+    session.commit()
+
+
+def last_beat(session: Session) -> datetime | None:
+    value = session.scalar(select(Setting.value).where(Setting.key == KEY))
+    return datetime.fromisoformat(value["ts"]) if value else None

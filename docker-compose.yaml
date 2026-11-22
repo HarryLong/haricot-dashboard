@@ -1,0 +1,76 @@
+# Same file on the Windows PC (prototype) and the Raspberry Pi (production); only .env differs.
+
+x-app-env: &app-env
+  POSTGRES_USER: ${POSTGRES_USER:-glucose}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ${POSTGRES_DB:-glucose}
+  POSTGRES_HOST: db
+  NS_API_SECRET: ${NS_API_SECRET:-}
+  STRAVA_CLIENT_ID: ${STRAVA_CLIENT_ID:-}
+  STRAVA_CLIENT_SECRET: ${STRAVA_CLIENT_SECRET:-}
+  STRAVA_VERIFY_TOKEN: ${STRAVA_VERIFY_TOKEN:-}
+  APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
+  APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Zurich}
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-glucose}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-glucose}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    image: glucose-dashboard:dev
+    pull_policy: build             # local image, never pulled from a registry
+    restart: unless-stopped
+    environment: *app-env
+    # Apply migrations, then serve. --proxy-headers: requests arrive via cloudflared.
+    command: >
+      sh -c "alembic upgrade head &&
+             exec uvicorn app.main:app --host 0.0.0.0 --port 8000
+             --proxy-headers --forwarded-allow-ips='*'"
+    ports:
+      - "127.0.0.1:8000:8000"   # local access / Vite dev proxy; public access is via the tunnel
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  worker:
+    image: glucose-dashboard:dev     # built by the app service
+    pull_policy: never
+    restart: unless-stopped
+    environment: *app-env
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      app:
+        condition: service_healthy   # app has run the migrations by then
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  pgdata:

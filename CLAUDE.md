@@ -1,0 +1,57 @@
+# Glucose & Ride Dashboard
+
+Personal, self-hosted web app: glucose + insulin dashboard and a fitness dashboard
+(Strava activities with glucose/insulin overlaid). Single user (me).
+
+**Read `docs/architecture.md` first.** It is the source of truth for decisions,
+data model, API, metrics, frontend pages and deployment. Update it when a decision changes.
+
+## Status (2026-11-22)
+
+- Milestones 1 (tunnel) and 2 (skeleton) done. `https://glucose-dev.haricot.dev/api/health`
+  answers through the tunnel; full schema created by Alembic migration `0001`.
+- Domain `haricot.dev` on Cloudflare; only `glucose-dev.haricot.dev` → `http://app:8000` is routed.
+- Windows PC runs Docker Desktop on WSL 2. Git not yet installed (repo not under version control).
+- Next: milestone 3, GDH ingestion (`POST /api/v1/entries`).
+
+## Layout and commands
+
+- `backend/` (uv project): `app/` (FastAPI `main.py`, `worker.py`, `models.py`, `config.py`),
+  `alembic/versions/`. `Dockerfile` and `docker-compose.yaml` at the repo root.
+- Run stack: `docker compose up -d --build`. Logs: `docker compose logs -f app worker`.
+- Lint (from `backend/`): `uv run ruff check . ; uv run ruff format .`
+- New migration: edit `models.py`, then
+  `docker compose exec app alembic revision --autogenerate -m "..."` (files appear in the
+  container only; the source is copied into the image, not mounted, so write the migration
+  in `backend/alembic/versions/` and rebuild). `docker compose exec app alembic check`
+  verifies models and migrations match.
+
+## Stack
+
+- Backend: Python 3.12, FastAPI, PostgreSQL 16, Alembic, APScheduler (worker).
+- Frontend: Vue 3 + TypeScript + Vite, ECharts (`vue-echarts`), PrimeVue, TanStack Query (Vue).
+- Runtime: Docker Compose — services `cloudflared`, `app`, `worker`, `db`.
+  Same compose file on the PC (prototype) and a Raspberry Pi (production, model TBD).
+
+## Rules that are easy to get wrong
+
+- GDH (GlucoDataHandler) uploads Nightscout-style to `POST /api/v1/entries`:
+  `api-secret` header = SHA1 hex of the secret; respond **exactly 200** on success
+  (anything else = retry). It re-sends up to the last 24 h, so inserts must be idempotent.
+  Do not point GDH at a placeholder that answers 200 — it would skip those readings forever.
+- Glucose stored as integer mg/dL, UTC `timestamptz`; display in mmol/L (÷ 18.016).
+- Glooko CSV timestamps are naive **Europe/Zurich** local time (convert to UTC);
+  the DST fall-back hour is ambiguous. Files identified by header row, first line is metadata, BOM present.
+- GDH vs Glooko glucose dedup: readings within ±2 min are the same reading; GDH wins.
+- Glucose dashboard = all glucose + insulin data. Fitness dashboard reuses those
+  components (time-range props) and overlays Strava streams. Keep them as shared components.
+- Strava data is shown only to me; it must not be fed to AI models (Strava API terms).
+- Never commit `.env`; keep `.env.example` up to date.
+
+## Reference material
+
+- GlucoDataHandler source: `C:\dev\GlucoDataHandler`
+  (`mobile/.../transfer/NightscoutUploader.kt`, `common/.../Constants.kt`).
+- Glooko sample export (90 days): `samples/glooko/*.zip`. Personal health data —
+  `samples/` is in `.gitignore`; never commit it.
+- The architecture doc also exists on claude.ai (snapshot); `docs/architecture.md` in this repo wins.

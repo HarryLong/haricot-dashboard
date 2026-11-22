@@ -1,0 +1,280 @@
+# Glucose & Ride Dashboard — Architecture
+
+As of 2026-11-22. Source of truth for this project; update it when a decision changes.
+
+## Goals and decisions
+
+A self-hosted web app that stores my CGM history, shows live glucose metrics over a configurable rolling window, and overlays glucose on every Strava activity. The app has two dashboards. The glucose dashboard holds everything about glucose and insulin. The fitness dashboard reuses parts of it (glucose, insulin, carbs) with Strava fitness data overlaid. Version 1 is visualisation only; the AI analysis agent is a later phase.
+
+**In scope for v1**
+
+- Glucose dashboard: history chart, rolling-window metrics (TIR, GMI, CV, …), AGP, insulin and carbs.
+- Fitness dashboard: every Strava activity with its streams plotted and glucose overlaid, plus year-to-date totals and year-over-year comparison.
+- Optional Glooko upload for insulin, carbs and historical glucose.
+
+**Out of scope for v1:** AI agent, notifications/alarms, multi-user support.
+
+**Decisions so far**
+
+| Topic | Decision | Why |
+| --- | --- | --- |
+| Glucose ingestion | Backend emulates the Nightscout `POST /api/v1/entries` endpoint; GDH uploads to it directly | No real Nightscout or MongoDB to run; push, no polling |
+| Insulin and carbs | Manual Glooko export upload (zip), optional | Glooko API not offered to private customers |
+| Activities | Strava API (OAuth + webhook + streams) | Strava is where all rides land, including Zwift |
+| Backend | Python, FastAPI | Good fit for data processing |
+| Frontend | TypeScript, Vue 3 + Vite, ECharts (vue-echarts), PrimeVue, TanStack Query | Already know Vue; readable months later; ECharts handles large zoomable time series and synced axes; PrimeVue gives ready-made components and date pickers |
+| Database | PostgreSQL | Simple, robust; ~105k glucose rows a year |
+| Hosting | Docker Compose on a Raspberry Pi; prototype on the Windows PC | Cheap, same compose file both places |
+| Public access | Cloudflare Tunnel (`haricot.dev`), Cloudflare Access for the dashboard | No port forwarding, no DDNS, free |
+| Display units | mmol/L (stored as integer mg/dL) | Matches GDH's upload format; convert on display |
+
+## System overview
+
+```
+ GDH on phone ── POST /api/v1/entries ─┐
+ You, in a browser (dashboard, login) ─┤
+ Glooko export (zip upload, by hand) ──┼──► Cloudflare (TLS, Access login, *.haricot.dev)
+ Strava (webhook in) ──────────────────┘                 │ tunnel
+                                                         ▼
+                                    ┌──── Docker Compose on the Pi ───────────────┐
+                                    │ cloudflared ──► app (FastAPI: API, webhooks, │
+                                    │                      serves frontend)        │
+                                    │                       │                      │
+                                    │ worker (Strava sync, ─► PostgreSQL           │
+                                    │  imports, backups)                           │
+                                    └──────────┬───────────────────────────────────┘
+                                               │ API calls go out directly, not through Cloudflare
+                                               ▼
+                                            Strava API
+```
+
+All inbound traffic enters through Cloudflare and the tunnel; the worker calls Strava's API directly. GDH and the Strava webhook bypass the login; everything else requires it.
+
+## Data sources
+
+Three inputs feed the database: GDH pushes glucose in real time, Strava notifies us of new activities, and Glooko exports are uploaded by hand.
+
+### GlucoDataHandler (Nightscout upload)
+
+CamAPS FX → phone notification → GDH notification reader → GDH Nightscout uploader → our backend. Based on GDH source (`NightscoutUploader.kt`):
+
+- **Request:** `POST {url}/api/v1/entries`, body = JSON array of `{sgv, date, dateString, device, type:"sgv", direction, delta, noise, filtered, unfiltered, rssi}`. `sgv` is mg/dL, `date` is epoch ms (UTC).
+- **Auth:** header `api-secret` = SHA1 hex of the secret, or `?token=` query parameter. We accept the header; token optional.
+- **Success:** GDH treats only HTTP `200` as success and then advances its "uploaded until" marker. Anything else is retried.
+- **Retries:** GDH re-sends at most the last 24 h (`DB_MAX_DATA_WEAR_TIME_MS`); its local DB keeps 7 days. Backend outages over 24 h lose data on this path (Glooko import fills gaps).
+- **HTTPS only:** Android blocks cleartext HTTP; GDH accepts any certificate (`trustAllCertificates = true`). Cloudflare provides a valid cert anyway.
+- **Idempotency:** batches overlap, so inserts must skip readings we already hold.
+- **Not available via GDH:** insulin, carbs, IOB.
+
+GDH settings: Transfer → Nightscout → URL `https://glucose-dev.haricot.dev` (later the Pi hostname), API secret, interval.
+
+### Strava
+
+- **OAuth (once):** "Connect Strava" button → Strava consent → redirect to `/strava/callback` → store access + refresh token (scope `activity:read_all`).
+- **Webhook:** subscription to `/strava/webhook`. Strava first sends a `GET` with `hub.challenge` that we echo. Then each new/updated/deleted activity triggers a small `POST` (`object_type`, `object_id`, `aspect_type`, `owner_id`), no ride data.
+- **Fetch:** worker calls `GET /activities/{id}` and `GET /activities/{id}/streams` (keys: time, distance, latlng, altitude, velocity_smooth, heartrate, cadence, watts, temp, moving, grade_smooth). Outbound, no tunnel needed.
+- **Backfill:** paged `GET /athlete/activities`, throttled under 200 requests / 15 min and 2,000 / day.
+- **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models (relevant only for the later AI phase).
+- Zwift rides arrive like any other activity, without GPS.
+
+### Glooko export (manual upload)
+
+Uploaded as the zip Glooko produces. Findings from the 90-day sample (24 Aug – 21 Nov 2026, in `samples/glooko/`):
+
+| File | Content | Use |
+| --- | --- | --- |
+| `cgm_data_N.csv` | Glucose every 5 min, mmol/L, sensor label; split every 20,000 rows | Historical glucose, gap fill |
+| `Insulin data/bolus_data_1.csv` | Bolus units + carbs entered | Boluses and carbs |
+| `Insulin data/basal_data_1.csv` | Basal segments: start, duration (mostly 10 min), rate U/h | Intraday basal curve (approximate) |
+| `Insulin data/insulin_data_1.csv` | Daily basal, bolus, total | Total daily dose |
+| `alarms_data_1.csv` | Pump events (occlusion, low battery) | Chart markers |
+| `bg_data`, `cgm_carbs_data`, `Manual data/*` | Header only | Ignored |
+
+Parsing rules:
+
+- Skip the BOM and the first metadata line (`Name:…,Date Range:…`); never store the name.
+- Identify files by header row, not filename.
+- **Timestamps are naive Europe/Zurich local time.** Convert to UTC on import. Evidence: daily totals at 23:00 every day across the DST change; bolus sums per local day match totals within ~0.2 U.
+- **DST fall-back hour is ambiguous** (e.g. two readings at 02:03 on 25 Oct). Prefer GDH readings for that hour; otherwise keep one value per timestamp.
+- Drop exact duplicate rows (12 in the sample).
+- Basal reconstructed from segments is ~8% under Glooko's daily basal totals; use daily totals for TDD and splits, segments only for the curve.
+- Carbs come from the bolus file (670 of 686 boluses carry carbs).
+- Sensor label varies (`CamAPS Dexcom G7`, `CamAPS Dexcom G6`); keep it per reading.
+
+## Data model
+
+All timestamps are stored as UTC `timestamptz`; glucose is stored as integer mg/dL and converted to mmol/L (÷ 18.016) only for display. Every table has a natural unique key so repeated imports update rows instead of duplicating them.
+
+| Table | Key columns | Other columns | Unique key / notes |
+| --- | --- | --- | --- |
+| `glucose_reading` | `ts` | `mgdl` int, `source` (gdh, glooko), `sensor` text, `trend` text null | Unique on `ts`. On insert, a reading within ±2 min of an existing one is the same reading; GDH wins over Glooko |
+| `bolus` | `ts` | `units` numeric, `carbs_g` numeric null, `source` | Unique on `ts` |
+| `basal_segment` | `ts_start` | `duration_min` int, `rate_u_per_h` numeric | Unique on `ts_start` + `duration_min`; display only |
+| `insulin_daily_total` | `local_date` | `basal_u`, `bolus_u`, `total_u` | Unique on `local_date` (Europe/Zurich day) |
+| `pump_event` | `ts`, `type` | `device` text | Unique on (`ts`, `type`) |
+| `activity` | `strava_id` | `name`, `sport_type`, `start_ts`, `elapsed_s`, `moving_s`, `distance_m`, `elevation_gain_m`, `avg_hr`, `avg_watts`, `trainer` bool, `raw` jsonb | Unique on `strava_id`; `raw` keeps the full Strava payload |
+| `activity_stream` | `activity_id` | `time_s` int[], `distance_m`, `altitude_m`, `velocity_ms`, `heartrate`, `cadence`, `watts`, `grade_pct`, `temp_c` (arrays), `latlng` jsonb | One row per activity; arrays aligned by index. Absolute time = `start_ts + time_s` |
+| `import_run` | `id` | `kind` (glooko, strava_backfill), `started_at`, `finished_at`, `counts` jsonb, `error` | Audit trail for uploads and backfills |
+| `setting` | `key` | `value` jsonb, `updated_at` | Target range, Strava tokens (encrypted), worker heartbeat (`worker.heartbeat`), etc. |
+| `job` | `id` | `kind`, `payload` jsonb, `status` (queued, running, done, failed), `attempts`, `run_after`, `created_at`, `started_at`, `finished_at`, `error` | Work queue for the worker; indexed on (`status`, `run_after`) |
+
+`activity` also has `fetched_at` (last time the worker fetched it from Strava; used for "last Strava sync" in health). Constraint names follow a naming convention (`pk_<table>`, `ck_<table>_<name>`, …) set on the SQLAlchemy metadata, so autogenerated migrations stay consistent. Schema lives in `backend/app/models.py`; migrations in `backend/alembic/versions/`.
+
+Why streams as arrays: a 3-hour ride is ~10,800 points per channel; one row with arrays loads in a single query and maps directly to chart series. Glucose for an activity is a range query on `glucose_reading` (start − 1 h to end + 6 h).
+
+## Backend API and jobs
+
+One FastAPI app serves the API and the built frontend; a worker process (same image) runs scheduled and queued jobs.
+
+**Public endpoints** (bypass Cloudflare Access, protected by their own secret)
+
+| Method | Path | Caller | Behaviour |
+| --- | --- | --- | --- |
+| POST | `/api/v1/entries` | GDH | Verify `api-secret`; upsert readings; always answer `200` with `[]` on success, `401` on bad secret |
+| GET | `/strava/webhook` | Strava | Verify `hub.verify_token`; echo `{"hub.challenge": …}` |
+| POST | `/strava/webhook` | Strava | Queue a fetch job for the activity id; answer `200` within 2 s |
+
+**Private endpoints** (behind Cloudflare Access login)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/glucose?from=&to=` | Readings for the chart (downsampled for long ranges) |
+| GET | `/api/glucose/latest` | Current value, trend, minutes since last reading |
+| GET | `/api/metrics?from=&to=` | Metrics block for a window (see Metrics) |
+| GET | `/api/agp?from=&to=` | Percentiles 5/25/50/75/95 per 15-min slot of day |
+| GET | `/api/insulin?from=&to=` | Boluses, carbs, basal segments, daily totals |
+| GET | `/api/activities?year=` | Activity list with summary fields |
+| GET | `/api/activities/{id}` | Activity, streams, aligned glucose, glucose summary |
+| GET | `/api/stats/year?year=` | YTD distance, elevation, time, count; same date last year |
+| POST | `/api/import/glooko` | Upload a Glooko zip; returns an `import_run` with counts |
+| GET | `/strava/connect`, `/strava/callback` | OAuth flow |
+| POST | `/api/strava/backfill` | Start the history backfill |
+| GET | `/api/health` | DB reachable, last reading age, last Strava sync, worker alive (heartbeat < 90 s). `503` only if the DB is unreachable (it is the app's Docker healthcheck) |
+
+**Worker jobs**
+
+- `fetch_activity(id)`: queued by the webhook; fetch activity + streams, upsert.
+- `strava_backfill`: page through history, throttled by Strava's rate-limit headers; resumable.
+- `glooko_import(file)`: parse and upsert (run inline for v1 if fast enough).
+- Nightly: Strava reconciliation (catch missed webhooks, last 7 days) and database backup.
+
+- Every 30 s: heartbeat into `setting` (`worker.heartbeat`).
+
+Scheduling: APScheduler 3.x inside the worker; queue = the `job` table (no Redis needed at this scale).
+
+Implementation: synchronous SQLAlchemy 2 with psycopg 3 (simpler than async; enough for one user). Python dependencies managed with `uv` (`backend/pyproject.toml`, `backend/uv.lock`).
+
+## Metrics
+
+All metrics are computed server-side in Python over the selected window (presets 24 h, 7, 14, 30, 90 days, custom), using international consensus thresholds in mmol/L. Ranges are configurable in settings.
+
+| Metric | Definition | Target (consensus) |
+| --- | --- | --- |
+| Time very low (TBR2) | % readings < 3.0 | < 1% |
+| Time low (TBR1) | % readings 3.0–3.8 | < 4% (incl. very low) |
+| Time in range (TIR) | % readings 3.9–10.0 | > 70% |
+| Time in tight range (TITR) | % readings 3.9–7.8 | > 50% (emerging) |
+| Time high (TAR1) | % readings 10.1–13.9 | < 25% (incl. very high) |
+| Time very high (TAR2) | % readings > 13.9 | < 5% |
+| Mean glucose | mean, mmol/L | — |
+| GMI (estimated HbA1c) | from mean, in % and mmol/mol | < 7% / 53 mmol/mol |
+| SD | standard deviation, mmol/L | — |
+| CV | SD / mean × 100 | ≤ 36% |
+| GRI | Glycemia Risk Index, 0–100 | lower is better |
+| LBGI / HBGI | Kovatchev low/high risk indices | LBGI < 2.5 |
+| Coverage | readings / expected (window ÷ 5 min) | ≥ 70% |
+| Episodes | count of lows (< 3.9 for ≥ 15 min) and highs (> 13.9 for ≥ 15 min) | — |
+
+Formulas:
+
+- GMI (%) = 3.31 + 0.02392 × mean glucose (mg/dL); GMI (mmol/mol) = 12.71 + 4.70587 × mean glucose (mmol/L)
+- GRI = min(100, 3.0 × %very low + 2.4 × %low + 1.6 × %very high + 0.8 × %high)
+- f(BG) = 1.509 × [(ln BG_mg/dL)^1.084 − 5.381]; r = 10 f²; LBGI = mean of r where f < 0 (0 otherwise); HBGI = mean of r where f > 0 (0 otherwise)
+
+Time-in-range percentages are time-weighted (each reading counts for the gap to the next, capped at 15 min) so gaps and the 1-minute readings GDH may send do not skew them.
+
+Extras for later: overnight-only TIR (00:00–06:00), day-of-week and hour-of-day heatmaps. Exercise-related glucose figures belong to the fitness dashboard, not here.
+
+## Frontend
+
+A Vue 3 + TypeScript single-page app built with Vite and served by FastAPI. Charts: ECharts via `vue-echarts` (zoomable time axes, synced y-axes). Components: PrimeVue. Data fetching: TanStack Query for Vue.
+
+The app has two dashboards plus a data page. The **glucose dashboard** holds all glucose and insulin data. The **fitness dashboard** reuses its components (glucose chart, insulin and carb markers, basal strip) for an activity's time window and overlays Strava data on top. Building those as shared Vue components, each taking a time range, keeps the two pages consistent.
+
+| Section | Page | Contents |
+| --- | --- | --- |
+| Glucose dashboard | Overview | Current value + trend arrow + age; window selector (24 h … 90 d, custom); metrics tiles; stacked time-in-ranges bar; glucose history chart with target band, bolus and carb markers, basal strip, pump events; AGP chart |
+| Glucose dashboard | Insulin | Daily totals (basal / bolus / total), carbs per day, bolus count; trends over the window (needs Glooko data) |
+| Fitness dashboard | Activities | Year selector; YTD tiles (distance, elevation, moving time, count) with delta vs same date last year; cumulative distance by day-of-year, this year vs previous years; activity list with sport icon, distance, elevation and a glucose mini-summary (start, min, end) |
+| Fitness dashboard | Activity detail | Glucose chart, bolus/carb markers and basal strip for the ride window (− 1 h to + 6 h), with Strava streams overlaid on a shared time axis: heart rate, power, speed, altitude/grade, cadence; selectable series; map for outdoor rides; glucose summary (at start, min, drop rate, 2 h / 6 h after) |
+| Data | Data | Glooko zip upload with import results; Strava connect/backfill status; data health (last GDH reading, gaps, coverage) |
+
+Development: Vite dev server on the PC proxies `/api` to FastAPI, so the frontend hot-reloads while the backend runs in Docker.
+
+## Deployment
+
+One compose file runs unchanged on the Windows PC (prototype) and the Raspberry Pi (production); only `.env` differs.
+
+| Service | Image | Role |
+| --- | --- | --- |
+| `cloudflared` | `cloudflare/cloudflared` | Outbound tunnel; routes the public hostname to `http://app:8000` |
+| `app` | our image (Python 3.12 + built frontend) | FastAPI on port 8000: API, webhooks, static frontend |
+| `worker` | same image, different command | Strava fetch/backfill, imports, nightly jobs |
+| `db` | `postgres:16` | Data on a named volume (Pi: on a USB SSD, not the SD card) |
+
+**Environments**
+
+| | Prototype | Production |
+| --- | --- | --- |
+| Machine | Windows PC, Docker Desktop | Raspberry Pi (arm64), model TBD |
+| Hostname | `glucose-dev.haricot.dev` | e.g. `glucose.haricot.dev` |
+| Tunnel | `glucose-dev` | separate tunnel, e.g. `glucose-pi` |
+| Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
+
+**Cloudflare Access**
+
+- Application covering the hostname, policy: allow my email (one-time PIN login).
+- Bypass policies for `/api/v1/entries` and `/strava/webhook`.
+
+**Secrets** (in `.env`, never committed; see `.env.example`): `TUNNEL_TOKEN`, `NS_API_SECRET`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_VERIFY_TOKEN`, `POSTGRES_PASSWORD`, `APP_ENCRYPTION_KEY` (for stored Strava tokens).
+
+**Backups:** nightly `pg_dump` from the worker to a mounted folder; off-Pi destination deferred. Keep 14 daily + 12 monthly. Test a restore once.
+
+**Migrations:** Alembic, run automatically on `app` start (`alembic upgrade head` before uvicorn).
+
+**Start order:** `db` healthy (pg_isready) → `app` runs migrations and becomes healthy (`/api/health`) → `worker` and `cloudflared` start. `app` is also published on `127.0.0.1:8000` for local access and the Vite dev proxy.
+
+**Moving prototype data to the Pi:** `pg_dump` on the PC, restore on the Pi, then switch the GDH URL to the Pi hostname.
+
+## Risks, open questions and milestones
+
+**Risks**
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Backend offline > 24 h (Pi, power, internet) | GDH readings lost for that period | `/api/health` check; Glooko import fills gaps |
+| GDH notification reader breaks after a CamAPS update | No live data | Glooko import as fallback; watch GDH releases |
+| Strava changes API terms or pricing again | Fitness dashboard stops syncing | Store raw activity + streams locally; FIT files from Strava bulk export as fallback source |
+| Glooko export format changes | Import fails | Header-based parsing, clear error per file, `import_run` log |
+| SD card / disk failure on the Pi | Data loss | DB on SSD; off-device nightly backups |
+| Health data exposed publicly | Privacy | Cloudflare Access on everything except the two secret-protected endpoints |
+
+**Open questions**
+
+- [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
+- [x] Frontend stack: decided (Vue 3, ECharts, PrimeVue).
+- [ ] Glucose dedup window between GDH and Glooko: ±2 min assumed; verify on real overlapping data.
+- [ ] Pi model and storage (Pi 4/5, USB SSD available?).
+- [ ] Off-Pi backup destination (deferred).
+
+**Milestones**
+
+1. Tunnel smoke test with placeholder container (done 2026-11-22).
+2. Skeleton: compose file, FastAPI app, Postgres, Alembic, `/api/health` (done 2026-11-22; full schema created in migration `0001`).
+3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev`.
+4. Glooko importer and the 90-day backfill.
+5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
+6. Strava OAuth, webhook, backfill.
+7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
+8. Cloudflare Access, backups, multi-arch images; move to the Pi.
+9. Later: AI analysis agent.
