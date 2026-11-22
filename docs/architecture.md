@@ -206,7 +206,8 @@ A Vue 3 + TypeScript single-page app built with Vite and served by FastAPI. Char
 
 Chart conventions (implemented in milestone 5):
 
-- No dual y-axes. The history chart is four strips sharing one time axis, zoom and crosshair: glucose (mmol/L, target band 3.9–10.0), bolus (U), carbs (g), basal (U/h); pump events as marked lines on the glucose strip.
+- History chart: one overlaid plot (changed 2026-11-22 from four stacked strips, which made correlations hard to see), each layer switchable (Glucose, Bolus, Carbs, Basal, Pump alarms; remembered per browser). To avoid the dual-axis trap, bolus and carbs have no y-scale: they are event markers placed on the glucose line at their time (bolus ▼ 0.9 mmol/L below, carbs ● above; marker area grows with the amount; amount labels when zoomed to ≤ 2 days, overlapping labels hidden). Basal (U/h) is the only second scale: a translucent band confined to the bottom quarter, axis on the right. The tooltip is built from the data (glucose, active basal, boluses/carbs within ±5 min), not from nearest points. Target band 3.9–10.0 always shown.
+- Otherwise no dual y-axes; the fitness overlay (milestone 7) should follow the same pattern: events as markers on the glucose line, a continuous second measure only in its own confined band.
 - Fixed entity colours (light/dark): glucose blue, bolus orange, carbs aqua, basal amber; same everywhere.
 - Glucose ranges use a diverging scale: dark red / red (lows) | neutral grey (in range) | amber / dark amber (highs). Red/green was rejected: green next to red fails colour-blind separation. Light and dark steps were validated separately (colour-blind and normal-vision separation pass); range colours always come with labels and values.
 - The AGP is only drawn for windows of 7 days or more (14 recommended); it has a table view. The time-in-ranges list doubles as its table.

@@ -38,7 +38,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Frontend (`frontend/`): `npm run dev` (Vite on :5173, proxies `/api` to 127.0.0.1:8000),
   `npm run build` (vue-tsc type-check + build). Without local Node, run npm in
   `node:24-alpine` with `node_modules` in the `glucose-fe-node-modules` volume.
-- Charts: no dual y-axes; fixed entity colours and the validated range palette live in
+- Charts: overlay with switchable layers, but no free-floating second y-scale: events (bolus,
+  carbs) are markers on the glucose line; a continuous second measure (basal) gets a confined
+  band with its own axis. Fixed entity colours and the validated range palette live in
   `frontend/src/theme.ts`. Check new charts against the dataviz skill and look at a screenshot.
 - New migration: edit `models.py`, then
   `docker compose exec app alembic revision --autogenerate -m "..."` (lands in

@@ -92,7 +92,7 @@ const option = computed(() => {
       backgroundColor: p.surface,
       borderColor: p.axis,
       textStyle: { color: p.ink },
-      axisPointer: { type: 'line', lineStyle: { color: p.muted } },
+      axisPointer: { type: 'line', lineStyle: { color: p.muted, type: 'solid' } },
       formatter: (params: { dataIndex: number }[]) => {
         const i = params[0]?.dataIndex
         if (i === undefined || !a) return ''

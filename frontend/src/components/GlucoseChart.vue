@@ -1,10 +1,14 @@
 <script setup lang="ts">
-// Glucose history with insulin context, for any time range (shared with the fitness
-// dashboard later). Four strips share one time axis, zoom and crosshair: glucose (mmol/L),
-// bolus (U), carbs (g), basal (U/h). Separate strips instead of extra y-axes, since the
-// units differ. Pump events are marked on the glucose strip.
+// Glucose history with insulin context in one plot, for any time range (shared with the
+// fitness dashboard later). Each layer can be switched on and off.
+//
+// Avoiding the dual-axis trap: bolus and carbs get no y-scale of their own. They are event
+// markers placed on the glucose line at the moment they happened (bolus ▼ just below, carbs ●
+// just above; size grows with the amount), so they line up with glucose by time only. Basal
+// (U/h) is the one layer with its own scale: a translucent band confined to the bottom
+// quarter of the plot, with a small right-hand axis.
 import { useQuery } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import { api, type Insulin, type Range } from '../api'
 import { VChart } from '../echarts'
@@ -23,6 +27,37 @@ const insulin = useQuery({
   queryFn: () => api.insulin(props.range),
 })
 
+// --- layer toggles (remembered per browser) ------------------------------------------------
+
+type Layer = 'glucose' | 'bolus' | 'carbs' | 'basal' | 'events'
+const LAYERS: { key: Layer; label: string }[] = [
+  { key: 'glucose', label: 'Glucose' },
+  { key: 'bolus', label: 'Bolus' },
+  { key: 'carbs', label: 'Carbs' },
+  { key: 'basal', label: 'Basal' },
+  { key: 'events', label: 'Pump alarms' },
+]
+const STORAGE_KEY = 'glucose.chart.layers'
+
+function loadLayers(): Record<Layer, boolean> {
+  const all = { glucose: true, bolus: true, carbs: true, basal: true, events: true }
+  try {
+    return { ...all, ...JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') }
+  } catch {
+    return all
+  }
+}
+const shown = reactive(loadLayers())
+watch(shown, (v) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(v))
+  } catch {
+    /* storage unavailable */
+  }
+})
+
+// --- data preparation ----------------------------------------------------------------------
+
 type Point = [number, number | null]
 
 /** Glucose points in mmol/L, with a break wherever readings are missing. */
@@ -39,6 +74,51 @@ const glucosePoints = computed<Point[]>(() => {
   return out
 })
 
+/** Glucose (mmol/L) at a time: nearest reading within 15 min, else null. */
+function glucoseAt(t: number): number | null {
+  const pts = glucosePoints.value
+  let lo = 0
+  let hi = pts.length - 1
+  if (hi < 0) return null
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (pts[mid]![0] < t) lo = mid + 1
+    else hi = mid
+  }
+  let best: Point | null = null
+  for (const i of [lo - 1, lo]) {
+    const p = pts[i]
+    if (p && p[1] != null && (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t))) best = p
+  }
+  return best && Math.abs(best[0] - t) <= 15 * 60_000 ? best[1] : null
+}
+
+interface Event {
+  t: number
+  amount: number
+  y: number
+}
+const MARKER_OFFSET = 0.9 // mmol/L between the line and a marker
+const FALLBACK_Y = 3 // where markers sit when there is no glucose reading at that time
+
+const boluses = computed<Event[]>(() => {
+  const b = insulin.data.value?.boluses
+  if (!b) return []
+  return b.ts
+    .map((t, i) => ({ t, amount: b.units[i]! }))
+    .filter((e) => e.amount > 0)
+    .map((e) => ({ ...e, y: Math.max(2.2, (glucoseAt(e.t) ?? FALLBACK_Y) - MARKER_OFFSET) }))
+})
+
+const carbs = computed<Event[]>(() => {
+  const b = insulin.data.value?.boluses
+  if (!b) return []
+  return b.ts
+    .map((t, i) => ({ t, amount: b.carbs_g[i] ?? 0 }))
+    .filter((e) => e.amount > 0)
+    .map((e) => ({ ...e, y: (glucoseAt(e.t) ?? FALLBACK_Y) + MARKER_OFFSET }))
+})
+
 /** Basal segments as a stepped line that drops out where there is no data. */
 function basalPoints(b: Insulin['basal']): Point[] {
   const out: Point[] = []
@@ -52,153 +132,239 @@ function basalPoints(b: Insulin['basal']): Point[] {
   return out
 }
 
-const GRID = { left: 64, right: 20 }
-const STRIP = 54
-const TOPS = { glucose: 16, bolus: 352, carbs: 426, basal: 500 }
-const GLUCOSE_HEIGHT = 300
-const HEIGHT = 620
+function basalAt(t: number): number | null {
+  const b = insulin.data.value?.basal
+  if (!b) return null
+  for (let i = b.ts.length - 1; i >= 0; i--) {
+    if (b.ts[i]! <= t) return t < b.ts[i]! + b.duration_min[i]! * 60_000 ? b.rate_u_per_h[i]! : null
+  }
+  return null
+}
+
+// Amount labels only when zoomed in far enough to read them.
+const LABEL_MAX_SPAN = 2 * 86_400_000
+const zoom = ref<{ start: number; end: number }>({ start: 0, end: 100 })
+watch(
+  () => rangeKey(props.range).join(),
+  () => (zoom.value = { start: 0, end: 100 }),
+)
+interface ZoomPayload {
+  start?: number
+  end?: number
+  batch?: { start?: number; end?: number }[]
+}
+function onZoom(payload: unknown) {
+  const e = payload as ZoomPayload
+  const z = e.batch?.[0] ?? e
+  if (z.start !== undefined && z.end !== undefined) zoom.value = { start: z.start, end: z.end }
+}
+const showLabels = computed(() => {
+  const span = props.range.to.getTime() - props.range.from.getTime()
+  return (span * (zoom.value.end - zoom.value.start)) / 100 <= LABEL_MAX_SPAN
+})
+
+const fmtUnits = (u: number) => `${u % 1 === 0 ? u.toFixed(0) : u.toFixed(1)} U`
+
+// --- chart -----------------------------------------------------------------------------------
+
+const HEIGHT = 460
 
 const option = computed(() => {
   const p = palette.value
   const ins = insulin.data.value
   const from = props.range.from.getTime()
   const to = props.range.to.getTime()
+
   // Even maximum so the 2-mmol gridlines end on a labelled line.
-  const peak = Math.max(0, ...glucosePoints.value.map(([, v]) => v ?? 0))
+  const peak = Math.max(0, ...glucosePoints.value.map(([, v]) => v ?? 0), ...carbs.value.map((c) => c.y))
   const maxMmol = Math.max(16, 2 * Math.ceil((peak + 0.5) / 2))
 
-  const xAxis = (gridIndex: number, showLabels: boolean) => ({
-    type: 'time' as const,
-    gridIndex,
-    min: from,
-    max: to,
-    axisLabel: { show: showLabels, color: p.muted, hideOverlap: true },
-    axisLine: { lineStyle: { color: p.axis } },
-    axisTick: { show: false },
-    splitLine: { show: true, lineStyle: { color: p.grid } },
-  })
-  const yAxis = (gridIndex: number, name: string, extra: object = {}) => ({
-    type: 'value' as const,
-    gridIndex,
-    name,
-    nameLocation: 'middle' as const,
-    nameGap: 44,
-    nameTextStyle: { color: p.ink2 },
-    axisLabel: { color: p.muted },
-    splitLine: { lineStyle: { color: p.grid } },
-    ...extra,
-  })
-  const unit = (suffix: string) => ({
-    valueFormatter: (v: unknown) => (v == null ? '–' : `${v} ${suffix}`),
+  // Basal axis scaled so the band fills only the bottom quarter of the plot.
+  const basal = ins ? basalPoints(ins.basal) : []
+  const basalPeak = Math.max(0.5, ...basal.map(([, v]) => v ?? 0))
+  const basalTop = Math.ceil(basalPeak)
+  const label = (text: (e: Event) => string, position: 'top' | 'bottom') => ({
+    show: showLabels.value,
+    position,
+    distance: 4,
+    color: p.ink2,
+    fontSize: 11,
+    formatter: (params: { dataIndex: number; seriesName: string }) =>
+      text((params.seriesName === 'Bolus' ? boluses.value : carbs.value)[params.dataIndex]!),
   })
 
-  const pumpEvents = (ins?.pump_events ?? []).map((e) => ({
-    xAxis: e.ts,
-    lineStyle: { color: p.critical, width: 1, type: 'solid' as const },
-    label: { show: true, formatter: e.type, color: p.ink2, fontSize: 11, position: 'insideEndTop' as const },
-  }))
+  const series: object[] = []
+  // Target band and lines always shown (context, not data); carried by an invisible series
+  // so they stay when the glucose layer is off.
+  series.push({
+    name: 'Target',
+    type: 'line',
+    data: [],
+    markArea: {
+      silent: true,
+      itemStyle: { color: p.targetFill },
+      data: [[{ yAxis: TARGET_MMOL.low }, { yAxis: TARGET_MMOL.high }]],
+    },
+    markLine: {
+      silent: true,
+      symbol: 'none',
+      label: { show: false },
+      lineStyle: { color: p.axis, width: 1, type: 'solid' },
+      data: [
+        { yAxis: TARGET_MMOL.low },
+        { yAxis: TARGET_MMOL.high },
+        ...(shown.events
+          ? (ins?.pump_events ?? []).map((e) => ({
+              xAxis: e.ts,
+              lineStyle: { color: p.critical, width: 1, type: 'solid' },
+              label: {
+                show: true,
+                formatter: e.type,
+                color: p.ink2,
+                fontSize: 11,
+                position: 'insideEndTop',
+              },
+            }))
+          : []),
+      ],
+    },
+  })
+  if (shown.basal) {
+    series.push({
+      name: 'Basal',
+      type: 'line',
+      yAxisIndex: 1,
+      data: basal,
+      showSymbol: false,
+      connectNulls: false,
+      lineStyle: { width: 1, color: p.basal },
+      areaStyle: { color: p.basal, opacity: 0.22 },
+      z: 1,
+    })
+  }
+  if (shown.glucose) {
+    series.push({
+      name: 'Glucose',
+      type: 'line',
+      data: glucosePoints.value,
+      showSymbol: false,
+      connectNulls: false,
+      lineStyle: { width: 2, color: p.glucose },
+      z: 3,
+    })
+  }
+  if (shown.bolus) {
+    series.push({
+      name: 'Bolus',
+      type: 'scatter',
+      data: boluses.value.map((e) => [e.t, e.y]),
+      symbol: 'triangle',
+      symbolRotate: 180,
+      symbolSize: (_: unknown, params: { dataIndex: number }) =>
+        8 + 4 * Math.sqrt(boluses.value[params.dataIndex]!.amount),
+      itemStyle: { color: p.bolus, borderColor: p.surface, borderWidth: 2 },
+      label: label((e) => fmtUnits(e.amount), 'bottom'),
+      labelLayout: { hideOverlap: true },
+      z: 4,
+    })
+  }
+  if (shown.carbs) {
+    series.push({
+      name: 'Carbs',
+      type: 'scatter',
+      data: carbs.value.map((e) => [e.t, e.y]),
+      symbol: 'circle',
+      symbolSize: (_: unknown, params: { dataIndex: number }) =>
+        8 + 1.2 * Math.sqrt(carbs.value[params.dataIndex]!.amount),
+      itemStyle: { color: p.carbs, borderColor: p.surface, borderWidth: 2 },
+      label: label((e) => `${Math.round(e.amount)} g`, 'top'),
+      labelLayout: { hideOverlap: true },
+      z: 4,
+    })
+  }
 
   return {
     backgroundColor: 'transparent',
     animation: false,
     textStyle: { fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif' },
-    grid: [
-      { ...GRID, top: TOPS.glucose, height: GLUCOSE_HEIGHT },
-      { ...GRID, top: TOPS.bolus, height: STRIP },
-      { ...GRID, top: TOPS.carbs, height: STRIP },
-      { ...GRID, top: TOPS.basal, height: STRIP },
-    ],
-    xAxis: [xAxis(0, false), xAxis(1, false), xAxis(2, false), xAxis(3, true)],
+    grid: { left: 52, right: 52, top: 16, bottom: 72 },
+    xAxis: {
+      type: 'time',
+      min: from,
+      max: to,
+      axisLabel: { color: p.muted, hideOverlap: true },
+      axisLine: { lineStyle: { color: p.axis } },
+      axisTick: { show: false },
+      splitLine: { show: true, lineStyle: { color: p.grid } },
+    },
     yAxis: [
-      yAxis(0, 'mmol/L', { min: 2, max: maxMmol, interval: 2 }),
-      yAxis(1, 'Bolus (U)', { splitNumber: 2, minInterval: 1 }),
-      yAxis(2, 'Carbs (g)', { splitNumber: 2, minInterval: 10 }),
-      yAxis(3, 'Basal (U/h)', { splitNumber: 2 }),
+      {
+        type: 'value',
+        min: 2,
+        max: maxMmol,
+        interval: 2,
+        name: 'mmol/L',
+        nameTextStyle: { color: p.ink2, align: 'right' },
+        axisLabel: { color: p.muted },
+        splitLine: { lineStyle: { color: p.grid } },
+      },
+      {
+        type: 'value',
+        min: 0,
+        max: basalTop * 4,
+        interval: basalTop,
+        position: 'right',
+        show: shown.basal,
+        name: 'Basal U/h',
+        nameLocation: 'start',
+        nameGap: 8,
+        nameTextStyle: { color: p.ink2, align: 'left', verticalAlign: 'top' },
+        axisLabel: {
+          color: p.muted,
+          formatter: (v: number) => (v <= basalTop ? String(v) : ''),
+        },
+        splitLine: { show: false },
+      },
     ],
-    axisPointer: { link: [{ xAxisIndex: 'all' }], label: { backgroundColor: p.ink2 } },
     tooltip: {
       trigger: 'axis',
-      axisPointer: { type: 'line', lineStyle: { color: p.muted } },
+      axisPointer: { type: 'line', lineStyle: { color: p.muted, type: 'solid' } },
       backgroundColor: p.surface,
       borderColor: p.axis,
       textStyle: { color: p.ink },
-      formatter: (params: { axisValue: number; marker: string; seriesName: string; value: Point }[]) => {
-        if (!params.length) return ''
-        const lines = params
-          .filter((s) => s.value[1] != null)
-          .map((s) => `${s.marker} ${s.seriesName}: <b>${s.value[1]}</b>`)
-        return [fmtDateTime(params[0]!.axisValue), ...lines].join('<br>')
+      formatter: (params: { axisValue: number }[]) => {
+        const t = params[0]?.axisValue
+        if (t === undefined) return ''
+        const near = (e: Event) => Math.abs(e.t - t) <= 5 * 60_000
+        const lines = [`<b>${fmtDateTime(t)}</b>`]
+        const g = glucoseAt(t)
+        if (shown.glucose && g != null) lines.push(`Glucose: <b>${g.toFixed(1)}</b> mmol/L`)
+        if (shown.bolus) boluses.value.filter(near).forEach((e) => lines.push(`Bolus: <b>${fmtUnits(e.amount)}</b> at ${fmtDateTime(e.t)}`))
+        if (shown.carbs) carbs.value.filter(near).forEach((e) => lines.push(`Carbs: <b>${Math.round(e.amount)} g</b> at ${fmtDateTime(e.t)}`))
+        const r = basalAt(t)
+        if (shown.basal && r != null) lines.push(`Basal: ${r} U/h`)
+        return lines.join('<br>')
       },
     },
     dataZoom: [
-      { type: 'inside', xAxisIndex: [0, 1, 2, 3] },
+      { type: 'inside', filterMode: 'none' },
       {
         type: 'slider',
-        xAxisIndex: [0, 1, 2, 3],
-        bottom: 8,
+        filterMode: 'none',
+        bottom: 10,
         height: 22,
         borderColor: p.axis,
         textStyle: { color: p.muted },
         labelFormatter: (v: number) => fmtDateTime(v),
       },
     ],
-    series: [
-      {
-        name: 'Glucose (mmol/L)',
-        type: 'line',
-        xAxisIndex: 0,
-        yAxisIndex: 0,
-        data: glucosePoints.value,
-        showSymbol: false,
-        connectNulls: false,
-        lineStyle: { width: 2, color: p.glucose },
-        itemStyle: { color: p.glucose },
-        tooltip: unit('mmol/L'),
-        markArea: {
-          silent: true,
-          itemStyle: { color: p.targetFill },
-          data: [[{ yAxis: TARGET_MMOL.low }, { yAxis: TARGET_MMOL.high }]],
-        },
-        markLine: {
-          silent: true,
-          symbol: 'none',
-          label: { show: false },
-          lineStyle: { color: p.axis, width: 1, type: 'solid' },
-          data: [{ yAxis: TARGET_MMOL.low }, { yAxis: TARGET_MMOL.high }, ...pumpEvents],
-        },
-      },
-      {
-        name: 'Bolus (U)',
-        type: 'bar',
-        xAxisIndex: 1,
-        yAxisIndex: 1,
-        barWidth: 3,
-        data: ins ? ins.boluses.ts.map((t, i) => [t, ins.boluses.units[i]]).filter((d) => d[1]) : [],
-        itemStyle: { color: p.bolus, borderRadius: [2, 2, 0, 0] },
-      },
-      {
-        name: 'Carbs (g)',
-        type: 'bar',
-        xAxisIndex: 2,
-        yAxisIndex: 2,
-        barWidth: 3,
-        data: ins ? ins.boluses.ts.map((t, i) => [t, ins.boluses.carbs_g[i]]).filter((d) => d[1]) : [],
-        itemStyle: { color: p.carbs, borderRadius: [2, 2, 0, 0] },
-      },
-      {
-        name: 'Basal (U/h)',
-        type: 'line',
-        xAxisIndex: 3,
-        yAxisIndex: 3,
-        data: ins ? basalPoints(ins.basal) : [],
-        showSymbol: false,
-        connectNulls: false,
-        lineStyle: { width: 1.5, color: p.basal },
-        itemStyle: { color: p.basal },
-        areaStyle: { color: p.basal, opacity: 0.25 },
-      },
-    ],
+    series,
   }
+})
+
+const swatches = computed(() => {
+  const p = palette.value
+  return { glucose: p.glucose, bolus: p.bolus, carbs: p.carbs, basal: p.basal, events: p.critical }
 })
 
 const noInsulin = computed(() => {
@@ -212,12 +378,24 @@ const noInsulin = computed(() => {
 
 <template>
   <section class="card">
-    <h2>Glucose, insulin and carbs</h2>
+    <div class="head">
+      <h2>Glucose, insulin and carbs</h2>
+      <div class="toggles" role="group" aria-label="Chart layers">
+        <label v-for="l in LAYERS" :key="l.key" class="toggle" :class="{ off: !shown[l.key] }">
+          <input v-model="shown[l.key]" type="checkbox" />
+          <span class="mark" :class="l.key" :style="{ '--c': swatches[l.key] }" />
+          {{ l.label }}
+        </label>
+      </div>
+    </div>
     <div :class="{ refreshing: glucose.isPlaceholderData.value }">
-      <VChart :option="option" autoresize :style="{ height: `${HEIGHT}px` }" />
+      <VChart :option="option" autoresize :style="{ height: `${HEIGHT}px` }" @datazoom="onZoom" />
     </div>
     <p class="muted note">
-      Grey band: target 3.9–10.0 mmol/L. Drag or scroll to zoom.
+      Grey band: target 3.9–10.0 mmol/L. Bolus ▼ and carbs ● sit on the glucose line at the time
+      they were entered; bigger marker = larger amount. Amounts appear when zoomed to 2 days or
+      less, and in the tooltip. Basal (U/h) is the band along the bottom, with its own scale on
+      the right. Drag or scroll to zoom.
       <template v-if="glucose.data.value?.bucket_minutes">
         Long window: glucose shown as {{ glucose.data.value.bucket_minutes }}-minute averages.
       </template>
@@ -227,6 +405,79 @@ const noInsulin = computed(() => {
 </template>
 
 <style scoped>
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 4px;
+}
+.head h2 {
+  margin: 0;
+}
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  padding: 3px 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  cursor: pointer;
+  user-select: none;
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.toggle:has(input:focus-visible) {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 1px;
+}
+.toggle.off {
+  color: var(--muted);
+}
+.toggle.off .mark {
+  opacity: 0.25;
+}
+.mark {
+  display: inline-block;
+  background: var(--c);
+}
+.mark.glucose {
+  width: 14px;
+  height: 2px;
+}
+.mark.bolus {
+  width: 0;
+  height: 0;
+  background: none;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 9px solid var(--c);
+}
+.mark.carbs {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.mark.basal {
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+  opacity: 0.6;
+}
+.mark.events {
+  width: 2px;
+  height: 12px;
+}
 .refreshing {
   opacity: 0.6;
   transition: opacity 0.2s;
