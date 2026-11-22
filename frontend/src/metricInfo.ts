@@ -71,25 +71,38 @@ export const METRIC_INFO: Record<string, Info> = {
       ['80–100', 'Zone E (worst)'],
     ],
   },
-  'LBGI / HBGI': {
+  LBGI: {
     text: [
-      'Low / High Blood Glucose Index (Kovatchev). Each reading is mapped onto a risk scale that treats lows and highs fairly (3 mmol/L is about as risky as 20) and grows sharply toward the extremes; LBGI averages the low side, HBGI the high side.',
-      'Unlike time below range, LBGI also reflects how far below you went. It is a known predictor of severe hypos.',
+      'Low Blood Glucose Index (Kovatchev). Each reading is mapped onto a risk scale that treats lows and highs fairly (3 mmol/L is about as risky as 20) and grows sharply toward the extremes; LBGI is the average risk on the low side.',
+      'Unlike time below range, it also reflects how far below you went: a few readings at 2.5 count much more than many at 3.7. It is a known predictor of severe hypos.',
     ],
     scale: [
-      ['LBGI < 1.1', 'minimal risk'],
-      ['LBGI 1.1–2.5', 'low'],
-      ['LBGI 2.5–5', 'moderate'],
-      ['LBGI > 5', 'high'],
-      ['HBGI < 4.5', 'low risk'],
-      ['HBGI 4.5–9', 'moderate'],
-      ['HBGI > 9', 'high'],
+      ['< 1.1', 'minimal risk'],
+      ['1.1–2.5', 'low risk'],
+      ['2.5–5', 'moderate risk'],
+      ['> 5', 'high risk'],
     ],
   },
-  Episodes: {
+  HBGI: {
     text: [
-      'Number of separate periods below 3.9 mmol/L (low) or above 13.9 mmol/L (high) lasting at least 15 minutes.',
-      'An episode ends when glucose is back in range or readings stop for more than 15 minutes.',
+      'High Blood Glucose Index (Kovatchev): the same risk scale as LBGI, averaged on the high side. It reflects both how often and how far glucose goes high.',
+    ],
+    scale: [
+      ['< 4.5', 'low risk'],
+      ['4.5–9', 'moderate risk'],
+      ['> 9', 'high risk'],
+    ],
+  },
+  'Low episodes': {
+    text: [
+      'Number of separate periods below 3.9 mmol/L lasting at least 15 minutes.',
+      'An episode ends when glucose is back above 3.9 or readings stop for more than 15 minutes.',
+    ],
+  },
+  'High episodes': {
+    text: [
+      'Number of separate periods above 13.9 mmol/L lasting at least 15 minutes.',
+      'An episode ends when glucose is back at or below 13.9 or readings stop for more than 15 minutes.',
     ],
   },
   'Sensor coverage': {

@@ -21,6 +21,11 @@ interface Tile {
 
 const sum = (...values: (number | undefined)[]) => values.reduce<number>((a, v) => a + (v ?? 0), 0)
 
+/** Kovatchev risk bands (see metricInfo.ts). */
+const lbgiBand = (v: number) =>
+  v < 1.1 ? 'minimal risk' : v < 2.5 ? 'low risk' : v <= 5 ? 'moderate risk' : 'high risk'
+const hbgiBand = (v: number) => (v < 4.5 ? 'low risk' : v <= 9 ? 'moderate risk' : 'high risk')
+
 const tiles = computed<Tile[]>(() => {
   const m = props.metrics
   if (!m || !m.readings) return []
@@ -103,18 +108,30 @@ const tiles = computed<Tile[]>(() => {
       target: 'lower is better',
     },
     {
-      label: 'LBGI / HBGI',
-      detail: 'low / high risk index',
-      value: `${m.lbgi?.toFixed(1)} / ${m.hbgi?.toFixed(1)}`,
-      target: 'LBGI < 2.5',
+      label: 'LBGI',
+      detail: lbgiBand(m.lbgi ?? 0),
+      value: m.lbgi?.toFixed(1) ?? '–',
+      target: '< 2.5',
       ok: (m.lbgi ?? 99) < 2.5,
-      miss: 'LBGI above target',
+      miss: 'above target',
     },
     {
-      label: 'Episodes',
-      detail: '≥ 15 min',
-      value: `${m.low_episodes} low · ${m.high_episodes} high`,
-      target: 'low < 3.9, high > 13.9',
+      label: 'HBGI',
+      detail: hbgiBand(m.hbgi ?? 0),
+      value: m.hbgi?.toFixed(1) ?? '–',
+      target: '< 4.5',
+      ok: (m.hbgi ?? 99) < 4.5,
+      miss: 'above target',
+    },
+    {
+      label: 'Low episodes',
+      detail: '< 3.9 mmol/L for ≥ 15 min',
+      value: String(m.low_episodes ?? '–'),
+    },
+    {
+      label: 'High episodes',
+      detail: '> 13.9 mmol/L for ≥ 15 min',
+      value: String(m.high_episodes ?? '–'),
     },
     {
       label: 'Sensor coverage',

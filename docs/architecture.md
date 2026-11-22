@@ -186,9 +186,11 @@ All metrics are computed server-side in Python over the selected window (presets
 | SD | standard deviation, mmol/L | — |
 | CV | SD / mean × 100 | ≤ 36% |
 | GRI | Glycemia Risk Index, 0–100 | lower is better |
-| LBGI / HBGI | Kovatchev low/high risk indices | LBGI < 2.5 |
+| LBGI | Kovatchev low blood glucose index | < 2.5 (bands: < 1.1 minimal, 1.1–2.5 low, 2.5–5 moderate, > 5 high) |
+| HBGI | Kovatchev high blood glucose index | < 4.5 (bands: < 4.5 low, 4.5–9 moderate, > 9 high) |
 | Coverage | time covered by readings (each counts up to 5 min) / window length; time-based so 1-min GDH readings can't push it over 100% | ≥ 70% |
-| Episodes | count of lows (< 3.9 for ≥ 15 min) and highs (> 13.9 for ≥ 15 min) | — |
+| Low episodes | count of periods < 3.9 for ≥ 15 min | — |
+| High episodes | count of periods > 13.9 for ≥ 15 min | — |
 
 Formulas:
 
