@@ -1,17 +1,17 @@
 <script setup lang="ts">
-// Daily insulin and carbs. Glooko's daily totals sometimes disagree with the individual
-// boluses and basal segments; such days are flagged rather than silently trusted.
+// Dashboard section "Insulin": daily dose and carbs for the selected window. Glooko's daily
+// totals sometimes disagree with the individual boluses and basal segments; such days are
+// flagged rather than silently trusted.
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import { api, type InsulinDay } from '../api'
-import InfoText from '../components/InfoText.vue'
-import InfoTip from '../components/InfoTip.vue'
-import WindowSelector from '../components/WindowSelector.vue'
 import { VChart } from '../echarts'
 import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
 import { range, rangeKey } from '../window'
+import InfoText from './InfoText.vue'
+import InfoTip from './InfoTip.vue'
 
 const insulin = useQuery({
   queryKey: computed(() => ['insulin', ...rangeKey(range.value)]),
@@ -163,8 +163,6 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
 
 <template>
   <div class="stack">
-    <WindowSelector />
-
     <p v-if="insulin.data.value && days.length === 0" class="card muted">
       No insulin data in this window. Insulin and carbs come from Glooko exports.
     </p>
@@ -212,17 +210,16 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
         </span>
       </div>
 
-      <section class="card">
-        <h2>Insulin per day</h2>
-        <div :class="{ refreshing: insulin.isPlaceholderData.value }">
-          <VChart :option="totalsOption" autoresize style="height: 300px" />
-        </div>
-      </section>
-
-      <section class="card">
-        <h2>Carbs per day</h2>
-        <VChart :option="carbsOption" autoresize style="height: 220px" />
-      </section>
+      <div class="charts" :class="{ refreshing: insulin.isPlaceholderData.value }">
+        <section class="card">
+          <h2>Insulin per day</h2>
+          <VChart :option="totalsOption" autoresize style="height: 260px" />
+        </section>
+        <section class="card">
+          <h2>Carbs per day</h2>
+          <VChart :option="carbsOption" autoresize style="height: 260px" />
+        </section>
+      </div>
 
       <section class="card">
         <h2>
@@ -273,8 +270,18 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
 <style scoped>
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
   gap: 12px;
+}
+.charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+@media (max-width: 900px) {
+  .charts {
+    grid-template-columns: 1fr;
+  }
 }
 .label {
   font-size: 0.85rem;

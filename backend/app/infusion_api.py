@@ -65,24 +65,27 @@ def get_status(session: SessionDep) -> dict[str, Any]:
 
 @router.get("/infusion-sets")
 def list_changes(
-    from_: Annotated[datetime, Query(alias="from")], to: datetime, session: SessionDep
+    session: SessionDep,
+    from_: Annotated[datetime | None, Query(alias="from")] = None,
+    to: datetime | None = None,
 ) -> dict[str, Any]:
-    """Changes in [from, to) with the interval since the previous change, plus statistics."""
-    start, end = window(from_, to)
+    """Changes in [from, to) (all changes when no window is given) with the interval since
+    the previous change, plus statistics."""
     days = infusion_interval_days(session)
-    changes = list(
-        session.scalars(
+    query = select(InfusionSetChange).order_by(InfusionSetChange.ts)
+    previous = None
+    if from_ is not None or to is not None:
+        if from_ is None or to is None:
+            raise HTTPException(status_code=422, detail="give both 'from' and 'to', or neither")
+        start, end = window(from_, to)
+        query = query.where(InfusionSetChange.ts >= start, InfusionSetChange.ts < end)
+        previous = session.scalar(
             select(InfusionSetChange)
-            .where(InfusionSetChange.ts >= start, InfusionSetChange.ts < end)
-            .order_by(InfusionSetChange.ts)
+            .where(InfusionSetChange.ts < start)
+            .order_by(InfusionSetChange.ts.desc())
+            .limit(1)
         )
-    )
-    previous = session.scalar(
-        select(InfusionSetChange)
-        .where(InfusionSetChange.ts < start)
-        .order_by(InfusionSetChange.ts.desc())
-        .limit(1)
-    )
+    changes = list(session.scalars(query))
 
     rows = []
     intervals: list[float] = []
@@ -136,6 +139,37 @@ def record_change(body: ChangeIn, response: Response, session: SessionDep) -> di
     session.commit()
     response.status_code = 201
     return {"change": _out(change), "created": True, "status": status(session, now)}
+
+
+class ChangeUpdate(BaseModel):
+    ts: datetime | None = None
+    note: str | None = Field(None, max_length=200)  # "" clears the note
+
+
+@router.patch("/infusion-sets/{change_id}")
+def update_change(change_id: int, body: ChangeUpdate, session: SessionDep) -> dict[str, Any]:
+    change = session.get(InfusionSetChange, change_id)
+    if change is None:
+        raise HTTPException(status_code=404, detail="not found")
+    if body.ts is not None:
+        ts = body.ts if body.ts.tzinfo else body.ts.replace(tzinfo=UTC)
+        if ts > datetime.now(UTC) + MAX_FUTURE:
+            raise HTTPException(status_code=422, detail="time is in the future")
+        clash = session.scalar(
+            select(InfusionSetChange).where(
+                InfusionSetChange.id != change_id,
+                InfusionSetChange.ts.between(ts - DUPLICATE_WINDOW, ts + DUPLICATE_WINDOW),
+            )
+        )
+        if clash is not None:
+            raise HTTPException(
+                status_code=409, detail="another change is recorded within 30 minutes of that time"
+            )
+        change.ts = ts
+    if body.note is not None:
+        change.note = body.note.strip() or None
+    session.commit()
+    return _out(change)
 
 
 @router.delete("/infusion-sets/{change_id}", status_code=204)

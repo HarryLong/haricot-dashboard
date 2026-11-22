@@ -58,7 +58,12 @@ export function useRecordChange() {
       refresh()
     },
   })
-  return { record, remove, lastRecorded }
+  const update = useMutation({
+    mutationFn: (v: { id: number; ts?: string; note?: string }) =>
+      api.updateInfusionChange(v.id, { ts: v.ts, note: v.note }),
+    onSuccess: () => refresh(),
+  })
+  return { record, remove, update, lastRecorded }
 }
 
 export function fmtDuration(seconds: number): string {
@@ -69,6 +74,14 @@ export function fmtDuration(seconds: number): string {
   if (days > 0) return hours ? `${days} d ${hours} h` : `${days} d`
   if (hours > 0) return minutes ? `${hours} h ${minutes} min` : `${hours} h`
   return `${minutes} min`
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** Local "yyyy-mm-ddThh:mm" for <input type="datetime-local">. */
+export const toLocalInput = (d: Date | number) => {
+  const x = new Date(d)
+  return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`
 }
 
 export const fmtDays = (d: number | null | undefined) =>

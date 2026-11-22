@@ -114,6 +114,8 @@ def test_all_private_endpoints_are_protected(client, path):
 def test_private_writes_are_protected(client):
     assert client.post("/api/infusion-sets", json={}, headers=VIA_CLOUDFLARE).status_code == 403
     assert client.delete("/api/infusion-sets/1", headers=VIA_CLOUDFLARE).status_code == 403
+    r = client.patch("/api/infusion-sets/1", json={"note": "x"}, headers=VIA_CLOUDFLARE)
+    assert r.status_code == 403
     r = client.put("/api/settings", json={"infusion_set_interval_days": 3}, headers=VIA_CLOUDFLARE)
     assert r.status_code == 403
 

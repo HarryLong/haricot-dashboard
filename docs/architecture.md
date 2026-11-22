@@ -156,7 +156,8 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 | GET | `/strava/connect`, `/strava/callback` | OAuth flow |
 | POST | `/api/strava/backfill` | Start the history backfill |
 | GET | `/api/infusion-sets/status` | Last change, interval, due time, seconds until due (negative = overdue) |
-| GET | `/api/infusion-sets?from=&to=` | Changes in the window with days since the previous change; stats (count, mean/median/min/max days, late = worn > interval + 1 h) |
+| GET | `/api/infusion-sets?from=&to=` | Changes in the window (all changes when both are omitted) with days since the previous change; stats (count, mean/median/min/max days, late = worn > interval + 1 h) |
+| PATCH | `/api/infusion-sets/{id}` | Edit `{ts?, note?}` (`""` clears the note); 409 if another change is within ±30 min of the new time; future times refused |
 | POST | `/api/infusion-sets` | Record a change `{ts?, note?}` (default now). JSON only. A change within ±30 min of an existing one returns that one (`created: false`, double-press guard); future times refused |
 | DELETE | `/api/infusion-sets/{id}` | Remove a change (undo, mistakes) |
 | GET / PUT | `/api/settings` | User settings; currently `infusion_set_interval_days` (1–14, half days; default 3), stored in `setting` as `infusion_set.interval_days` |
@@ -226,11 +227,10 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 
 | Section | Page | Contents |
 | --- | --- | --- |
-| Glucose dashboard | Overview | Current value + trend arrow + age; window selector (24 h … 90 d, custom); metrics tiles; stacked time-in-ranges bar; glucose history chart with target band, bolus and carb markers, basal strip, pump events; AGP chart |
-| Glucose dashboard | Insulin | Daily totals (basal / bolus / total), carbs per day, bolus count; trends over the window (needs Glooko data) |
+| Glucose dashboard | Dashboard (`/`) | One page for all statistics (Overview and Insulin merged on 2026-11-22). Top: current value + trend + age, infusion set status card with "Set changed now" / "Changed earlier…". Then one filter row: time window (24 h … 90 d, custom) and **type filter buttons** (Glucose · Insulin · Infusion sets; toggles remembered per browser) that show/hide whole groups: **Glucose** = metric tiles, time in ranges, AGP; **Insulin** = daily dose / basal-bolus / carbs / bolus-count tiles, mismatch notice, insulin per day and carbs per day charts, daily table; **Infusion sets** = wear-time tiles and days-worn chart. The glucose history chart (own layer toggles) is always shown at the bottom. `/insulin` redirects here |
 | Fitness dashboard | Activities | Year selector; YTD tiles (distance, elevation, moving time, count) with delta vs same date last year; cumulative distance by day-of-year, this year vs previous years; activity list with sport icon, distance, elevation and a glucose mini-summary (start, min, end) |
 | Fitness dashboard | Activity detail | Glucose chart, bolus/carb markers and basal strip for the ride window (− 1 h to + 6 h), with Strava streams overlaid on a shared time axis: heart rate, power, speed, altitude/grade, cadence; selectable series; map for outdoor rides; glucose summary (at start, min, drop rate, 2 h / 6 h after) |
-| Glucose dashboard | Infusion sets | Status card with "Set changed now" (15 s Undo instead of a confirm dialog); stats tiles (changes, average/median wear, shortest/longest, late); bar chart of days each set was worn with the configured interval line; backdated entry form with note; history with delete |
+| Glucose dashboard | Infusion sets (`/infusion-sets`) | Managing entries only: status card with "Set changed now" (15 s Undo instead of a confirm dialog) and "Changed earlier…"; backdated entry form with note; full history (not tied to the window) with inline edit of time and note, and delete (second click confirms). Statistics live on the dashboard |
 | All pages | Reminder | Banner on pages without the status card when a change is due within 12 h (amber ●) or overdue (red ▲, with how long); browser tab title gets "▲ Set change overdue" while overdue. Set changes are also a switchable layer on the glucose chart |
 | All pages | Settings | Gear icon in the top bar opens a settings dialog (native `<dialog>`): infusion set change interval |
 | Data | Data | Glooko zip upload with import results; Strava connect/backfill status; data health (last GDH reading, gaps, coverage) |

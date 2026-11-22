@@ -101,6 +101,37 @@ def test_first_change_without_previous_has_no_interval(client, session):
     assert body["stats"]["mean_days"] is None
 
 
+def test_list_all_without_window(client, session):
+    add(session, 400, 10, 1)  # older than any window limit
+    body = client.get("/api/infusion-sets").json()
+    assert len(body["changes"]) == 3
+    assert body["changes"][0]["interval_days"] is None
+    assert client.get(f"/api/infusion-sets?from={iso(NOW)}").status_code == 422
+
+
+def test_edit_time_and_note(client, session):
+    created = client.post("/api/infusion-sets", json={"note": "abdomen"}).json()["change"]
+    new_ts = NOW - timedelta(hours=5)
+    r = client.patch(f"/api/infusion-sets/{created['id']}", json={"ts": iso(new_ts)})
+    assert r.status_code == 200
+    assert r.json()["ts"] == int(new_ts.timestamp() * 1000)
+    assert r.json()["note"] == "abdomen"  # untouched
+    r = client.patch(f"/api/infusion-sets/{created['id']}", json={"note": ""})
+    assert r.json()["note"] is None
+
+
+def test_edit_refuses_clash_future_and_missing(client, session):
+    add(session, 2)
+    created = client.post("/api/infusion-sets", json={}).json()["change"]
+    near_other = NOW - timedelta(days=2) + timedelta(minutes=10)
+    url = f"/api/infusion-sets/{created['id']}"
+    assert client.patch(url, json={"ts": iso(near_other)}).status_code == 409
+    assert client.patch(url, json={"ts": iso(NOW + timedelta(hours=2))}).status_code == 422
+    assert client.patch("/api/infusion-sets/999999", json={"note": "x"}).status_code == 404
+    # moving an entry a few minutes (within its own 30-min window) is fine
+    assert client.patch(url, json={"ts": iso(NOW - timedelta(minutes=10))}).status_code == 200
+
+
 def test_settings_default_and_update(client, session):
     assert client.get("/api/settings").json() == {"infusion_set_interval_days": 3.0}
     r = client.put("/api/settings", json={"infusion_set_interval_days": 2.5})

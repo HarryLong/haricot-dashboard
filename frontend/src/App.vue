@@ -28,8 +28,7 @@ watchEffect(() => {
     <div class="page topbar-inner">
       <strong class="brand">Glucose</strong>
       <nav>
-        <RouterLink to="/">Overview</RouterLink>
-        <RouterLink to="/insulin">Insulin</RouterLink>
+        <RouterLink to="/">Dashboard</RouterLink>
         <RouterLink to="/infusion-sets">Infusion sets</RouterLink>
       </nav>
       <button type="button" class="gear" aria-label="Settings" title="Settings" @click="settings?.open()">

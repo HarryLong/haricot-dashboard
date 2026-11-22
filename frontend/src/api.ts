@@ -105,7 +105,7 @@ export interface UserSettings {
 export class SessionExpired extends Error {}
 
 async function request<T>(
-  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   params: Record<string, string> = {},
   body?: unknown,
@@ -158,7 +158,10 @@ export const api = {
   agp: (r: Range) => get<Agp>('/api/agp', rangeParams(r)),
   insulin: (r: Range) => get<Insulin>('/api/insulin', rangeParams(r)),
   infusionStatus: () => get<InfusionStatus>('/api/infusion-sets/status'),
-  infusionHistory: (r: Range) => get<InfusionHistory>('/api/infusion-sets', rangeParams(r)),
+  /** All changes when no range is given. */
+  infusionHistory: (r?: Range) => get<InfusionHistory>('/api/infusion-sets', r ? rangeParams(r) : {}),
+  updateInfusionChange: (id: number, update: { ts?: string; note?: string }) =>
+    request<InfusionChange>('PATCH', `/api/infusion-sets/${id}`, {}, update),
   recordInfusionChange: (change: { ts?: string; note?: string } = {}) =>
     request<{ change: InfusionChange; created: boolean; status: InfusionStatus }>(
       'POST',
