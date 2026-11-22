@@ -249,7 +249,15 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 **Secrets** (in `.env`, never committed; see `.env.example`): `TUNNEL_TOKEN`, `NS_API_SECRET`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_VERIFY_TOKEN`, `POSTGRES_PASSWORD`, `APP_ENCRYPTION_KEY` (for stored Strava tokens).
 
-**Backups:** nightly `pg_dump` from the worker to a mounted folder; off-Pi destination deferred. Keep 14 daily + 12 monthly. Test a restore once.
+**Backups** (decided 2026-11-22; implemented in milestone 8)
+
+- Nightly `pg_dump -Fc`, encrypted with `age` to a public key; the private key is kept off the Pi (password manager), so the Pi can write backups but not read them.
+- Local copies on the Pi's disk: keep 14 daily + 12 monthly.
+- Off-site: upload to **Proton Drive** via rclone's `protondrive` backend, into a **dedicated free Proton account** used only for backups. Same retention.
+- Caveats: the rclone backend is beta and unofficial (Proton publishes no API) and may break when Proton changes its protocol. Unattended use needs the account password and TOTP secret stored on the Pi (obscured, not encrypted), hence the dedicated account. That account must log in once in a browser first so its keys exist.
+- The remote is an rclone remote name in config, so switching providers needs no code change.
+- `/api/health` reports the age of the last successful local dump and off-site upload.
+- Test a restore once (download, `age -d`, `pg_restore` into a scratch database).
 
 **Migrations:** Alembic, run automatically on `app` start (`alembic upgrade head` before uvicorn).
 
@@ -276,7 +284,8 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 - [x] Frontend stack: decided (Vue 3, ECharts, PrimeVue).
 - [ ] Glucose dedup window between GDH and Glooko: ±2 min assumed; verify on real overlapping data.
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
-- [ ] Off-Pi backup destination (deferred).
+- [x] Off-Pi backup destination: Proton Drive via rclone, dedicated account, age-encrypted (see Deployment → Backups).
+- [ ] Pi storage: replacing the 10-year-old HDD with a small USB SSD (120–256 GB) is recommended; old HDD could serve as a PC-side backup disk.
 
 **Milestones**
 
