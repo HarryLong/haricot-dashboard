@@ -13,6 +13,7 @@ Not applied to: /api/v1/entries and /strava/webhook (own secrets, Access bypass)
 /api/health (Docker healthcheck from inside the container).
 """
 
+import logging
 from functools import lru_cache
 
 import jwt
@@ -21,6 +22,7 @@ from fastapi import HTTPException, Request
 from app.config import get_settings
 
 CERTS_PATH = "/cdn-cgi/access/certs"
+log = logging.getLogger(__name__)
 
 
 @lru_cache
@@ -43,6 +45,9 @@ def require_access(request: Request) -> str | None:
     if not token:
         raise _deny("Cloudflare Access token missing")
     if not settings.cf_access_team_domain or not settings.cf_access_aud:
+        log.warning(
+            "Access token check not configured: set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD"
+        )
         raise _deny("Cloudflare Access check not configured")
 
     try:
@@ -55,9 +60,12 @@ def require_access(request: Request) -> str | None:
             issuer=f"https://{settings.cf_access_team_domain}",
         )
     except jwt.PyJWTError as exc:
+        # e.g. "Audience doesn't match" (wrong CF_ACCESS_AUD) or "Invalid issuer".
+        log.warning("Access token rejected: %s: %s", type(exc).__name__, exc)
         raise _deny("invalid Cloudflare Access token") from exc
 
     email = str(claims.get("email", ""))
     if settings.allowed_email and email.lower() != settings.allowed_email.strip().lower():
+        log.warning("Access token for %r rejected: not ALLOWED_EMAIL", email)
         raise _deny("user not allowed")
     return email
