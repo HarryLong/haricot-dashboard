@@ -370,7 +370,7 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
 - [x] Off-Pi backup destination: Proton Drive via rclone, dedicated account, age-encrypted (see Deployment → Backups).
-- [ ] Pi storage: replacing the 10-year-old HDD with a small USB SSD (120–256 GB) is recommended; old HDD could serve as a PC-side backup disk.
+- [ ] Pi storage: a small USB SSD (120–256 GB, e.g. portable USB SSD or SATA SSD in an enclosure) is recommended; capacity needs are < 10 GB for the first years. Not suitable for the database: the 10-year-old HDD (age, power draw) and budget USB sticks such as the Hama stick on hand (no wear levelling for constant small writes; fail like SD cards). The Hama stick is fine as a test drive during Pi setup or as a nightly extra backup copy. Whatever the medium, milestone 8 reduces writes: worker heartbeat every 5 min, capped container logs, journald in RAM, `noatime`.
 
 **Milestones**
 
