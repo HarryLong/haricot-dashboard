@@ -17,8 +17,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Milestone 4 done: Glooko importer (`backend/app/glooko.py`, CLI only for now:
   `cmd /c "docker compose exec -T app python -m app.glooko - < path\to\export.zip"`);
   90-day sample imported. Upload endpoint waits for Cloudflare Access.
-- Next: milestone 5, glucose dashboard. Turn on Cloudflare Access before any endpoint that
-  returns health data is reachable through the tunnel.
+- Cloudflare Access on (2026-11-22): whole host requires login (One-time PIN, policy `Only me`);
+  Bypass apps for paths `api/v1/entries` and `strava/webhook` (policy `Public (bypass)`).
+- Next: milestone 5, glucose dashboard (plus app-side validation of the Access JWT).
 
 ## Layout and commands
 
@@ -49,6 +50,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   `api-secret` header = SHA1 hex of the secret; respond **exactly 200** on success
   (anything else = retry). It re-sends up to the last 24 h, so inserts must be idempotent.
   Do not point GDH at a placeholder that answers 200 — it would skip those readings forever.
+  GDH also **follows redirects** (Android HttpURLConnection, POST→GET): if Cloudflare Access ever
+  redirects `/api/v1/entries` to its login page (200), GDH marks those readings uploaded and drops
+  them. After any Access/tunnel change, immediately check `POST /api/v1/entries` returns the app's
+  401 (not 302). Recovery: change GDH's Nightscout URL and back (resets its marker, re-sends 24 h),
+  or re-import Glooko.
 - Glucose stored as integer mg/dL, UTC `timestamptz`; display in mmol/L (÷ 18.016).
 - Glooko CSV timestamps are naive **Europe/Zurich** local time (convert to UTC);
   the DST fall-back hour is ambiguous (glucose there is dropped, insulin kept as summer time).

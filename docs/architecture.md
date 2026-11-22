@@ -249,8 +249,14 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 
 **Cloudflare Access**
 
-- Application covering the hostname, policy: allow my email (one-time PIN login).
-- Bypass policies for `/api/v1/entries` and `/strava/webhook`.
+Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8, before any endpoint returns health data). Production host gets the same setup.
+
+- Login method: One-time PIN (Zero Trust → Integrations → Identity providers; not added automatically for new organisations).
+- Reusable policies (Access controls → Policies): `Only me` (Allow, my email, 1-month session) and `Public (bypass)` (Bypass, Everyone).
+- Application for the whole hostname (empty path) with `Only me`; separate applications for paths `api/v1/entries` and `strava/webhook` with `Public (bypass)`. The more specific path wins. Bypassed requests are not logged by Cloudflare; the app's own secrets protect them.
+- Verified: `/api/health` and `/` redirect (302) to the Access login; `POST /api/v1/entries` reaches the app (401 without secret); `/api/v1/entriesX` is still protected.
+- **GDH follows redirects** (Android HttpURLConnection turns a redirected POST into a GET), so a missing bypass makes GDH treat the Access login page (200) as a successful upload and drop those readings. Happened once during setup (one reading lost). After any Access or tunnel change, check `POST /api/v1/entries` returns 401, not 302.
+- Planned: the app validates the `Cf-Access-Jwt-Assertion` header on private endpoints, so a broken Access policy fails closed.
 
 **Secrets** (in `.env`, never committed; see `.env.example`): `TUNNEL_TOKEN`, `NS_API_SECRET`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_VERIFY_TOKEN`, `POSTGRES_PASSWORD`, `APP_ENCRYPTION_KEY` (for stored Strava tokens).
 
@@ -278,6 +284,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | --- | --- | --- |
 | Backend offline > 24 h (Pi, power, internet) | GDH readings lost for that period | `/api/health` check; Glooko import fills gaps |
 | GDH notification reader breaks after a CamAPS update | No live data | Glooko import as fallback; watch GDH releases |
+| Cloudflare Access misconfigured for `/api/v1/entries` | GDH follows the redirect to the login page, sees 200, silently drops readings | Re-test the endpoint after every Access change; recover by toggling GDH's URL (re-sends 24 h) or a Glooko import |
 | Strava changes API terms or pricing again | Fitness dashboard stops syncing | Store raw activity + streams locally; FIT files from Strava bulk export as fallback source |
 | Glooko export format changes | Import fails | Header-based parsing, clear error per file, `import_run` log |
 | SD card / disk failure on the Pi | Data loss | DB on SSD; off-device nightly backups |
@@ -301,5 +308,5 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs.
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
-8. Cloudflare Access, backups, multi-arch images; move to the Pi.
+8. Backups, multi-arch images; move to the Pi (Cloudflare Access for the dev host done early, 2026-11-22; repeat for the production host).
 9. Later: AI analysis agent.
