@@ -2,7 +2,7 @@
 // Infusion set status with the "Set changed now" button.
 //   variant="card":   always shown (Overview).
 //   variant="banner": only when a change is due soon or overdue (App.vue decides where).
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 
 import { fmtDuration, useInfusionStatus, useRecordChange } from '../infusion'
 import { fmtDateTime } from '../units'
@@ -16,6 +16,29 @@ const s = computed(() => query.data.value)
 const visible = computed(
   () => props.variant === 'card' || state.value === 'soon' || state.value === 'overdue',
 )
+
+// "Changed earlier…": record a change that wasn't recorded at the time.
+const pad = (n: number) => String(n).padStart(2, '0')
+const toLocalInput = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const earlierOpen = ref(false)
+const earlierWhen = ref('')
+const earlierInput = ref<HTMLInputElement>()
+const maxWhen = computed(() => toLocalInput(new Date()))
+
+async function openEarlier() {
+  earlierWhen.value = toLocalInput(new Date(Date.now() - 86_400_000)) // default: yesterday, same time
+  earlierOpen.value = true
+  await nextTick()
+  earlierInput.value?.focus()
+}
+function saveEarlier() {
+  if (!earlierWhen.value) return
+  record.mutate(
+    { ts: new Date(earlierWhen.value).toISOString() },
+    { onSuccess: () => (earlierOpen.value = false) },
+  )
+}
 
 const headline = computed(() => {
   const st = s.value
@@ -62,15 +85,25 @@ const headline = computed(() => {
           Undo
         </button>
       </template>
-      <button
-        v-else
-        type="button"
-        class="primary"
-        :disabled="record.isPending.value"
-        @click="record.mutate({})"
-      >
-        Set changed now
-      </button>
+      <form v-else-if="earlierOpen" class="earlier" @submit.prevent="saveEarlier">
+        <label>
+          Changed at
+          <input ref="earlierInput" v-model="earlierWhen" type="datetime-local" :max="maxWhen" required />
+        </label>
+        <button type="submit" class="primary" :disabled="record.isPending.value">Save</button>
+        <button type="button" class="secondary" @click="earlierOpen = false">Cancel</button>
+      </form>
+      <template v-else>
+        <button type="button" class="linkish" @click="openEarlier">Changed earlier…</button>
+        <button
+          type="button"
+          class="primary"
+          :disabled="record.isPending.value"
+          @click="record.mutate({})"
+        >
+          Set changed now
+        </button>
+      </template>
       <span v-if="record.isError.value || remove.isError.value" class="error">Could not save. Try again.</span>
     </div>
   </section>
@@ -132,6 +165,39 @@ button.secondary {
   background: transparent;
   color: var(--ink);
   border: 1px solid var(--hairline);
+}
+button.linkish {
+  background: none;
+  border: none;
+  padding: 6px 4px;
+  color: var(--ink-2);
+  text-decoration: underline;
+}
+.earlier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.earlier label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+.earlier input {
+  font: inherit;
+  font-size: 0.875rem;
+  color: var(--ink);
+  background: var(--page);
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 4px 6px;
+}
+.earlier input:focus-visible {
+  outline: 2px solid var(--ink-2);
+  outline-offset: 1px;
 }
 button:disabled {
   opacity: 0.6;
