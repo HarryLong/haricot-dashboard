@@ -25,7 +25,9 @@ class Settings(BaseSettings):
 
     # Cloudflare Access token check on private endpoints (see app/auth.py).
     cf_access_team_domain: str = ""  # e.g. restless-silence-8d8d.cloudflareaccess.com
-    cf_access_aud: str = ""  # Application Audience (AUD) tag of the main application
+    # Application Audience (AUD) tag(s) of the Access application(s) protecting the app,
+    # comma-separated when the hostnames sit in different Access applications.
+    cf_access_aud: str = ""
     allowed_email: str = ""  # if set, the token's email must match
     # Dev only: accept requests that did not come through Cloudflare (no CF-Ray header),
     # i.e. from this machine via 127.0.0.1:8000. Never set on the Pi.

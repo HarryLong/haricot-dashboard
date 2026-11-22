@@ -74,6 +74,16 @@ def test_bad_claims_are_rejected(client, bad):
     assert r.status_code == 403
 
 
+def test_several_access_applications(client, monkeypatch):
+    # diabetes.* and fitness.* may sit in different Access applications (different AUDs).
+    monkeypatch.setattr(auth.get_settings(), "cf_access_aud", "aud-diabetes, aud-fitness")
+    for aud in ("aud-diabetes", "aud-fitness"):
+        r = get(client, {**VIA_CLOUDFLARE, "cf-access-jwt-assertion": token(aud=[aud])})
+        assert r.status_code == 200
+    r = get(client, {**VIA_CLOUDFLARE, "cf-access-jwt-assertion": token(aud=["aud-other"])})
+    assert r.status_code == 403
+
+
 def test_token_signed_with_another_key_is_rejected(client):
     r = get(client, {**VIA_CLOUDFLARE, "cf-access-jwt-assertion": token(key=OTHER_KEY)})
     assert r.status_code == 403

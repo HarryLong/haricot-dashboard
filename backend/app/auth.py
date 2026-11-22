@@ -44,7 +44,8 @@ def require_access(request: Request) -> str | None:
     token = request.headers.get("cf-access-jwt-assertion")
     if not token:
         raise _deny("Cloudflare Access token missing")
-    if not settings.cf_access_team_domain or not settings.cf_access_aud:
+    audiences = [a.strip() for a in settings.cf_access_aud.split(",") if a.strip()]
+    if not settings.cf_access_team_domain or not audiences:
         log.warning(
             "Access token check not configured: set CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD"
         )
@@ -56,7 +57,7 @@ def require_access(request: Request) -> str | None:
             token,
             key.key,
             algorithms=["RS256"],
-            audience=settings.cf_access_aud,
+            audience=audiences,  # the token's aud must match one of them
             issuer=f"https://{settings.cf_access_team_domain}",
         )
     except jwt.PyJWTError as exc:

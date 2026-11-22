@@ -313,11 +313,12 @@ Set up 2026-11-22 (moved forward from milestone 8, before any endpoint returns h
 
 | Access application | Hostname / path | Policy |
 | --- | --- | --- |
-| Main (whole app) | `diabetes.haricot.dev` and `fitness.haricot.dev`, empty path | `Only me` (both hostnames in the **same** application: one login, one AUD tag) |
+| Diabetes (whole host) | `diabetes.haricot.dev`, empty path | `Only me` |
+| Fitness (whole host) | `fitness.haricot.dev`, empty path | `Only me` |
 | GDH upload | `diabetes.haricot.dev/api/v1/entries` | `Public (bypass)` |
 | Strava webhook | `fitness.haricot.dev/strava/webhook` | `Public (bypass)` |
 
-The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind Access: it is reached by my own browser right after logging in to Strava. The Access applications keep their AUD tags when their domains are edited, so `CF_ACCESS_AUD` doesn't change. The frontend picks the side by hostname (`frontend/src/site.ts`): `fitness.*` shows the fitness side (a placeholder until milestone 7), everything else the diabetes side.
+The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind Access: it is reached by my own browser right after logging in to Strava. Each whole-host application has its own AUD tag; `CF_ACCESS_AUD` lists all of them, comma-separated (the app accepts a token for any listed AUD). Editing an application's domains keeps its AUD; creating a new application means adding its AUD (the `kid=` parameter of the login redirect). The frontend picks the side by hostname (`frontend/src/site.ts`): `fitness.*` shows the fitness side (a placeholder until milestone 7), everything else the diabetes side.
 
 **Changing the hostname safely** (GDH follows redirects, see below): add the new hostname to the tunnel and to all three Access applications **alongside** the old one; check that `POST https://<new>/api/v1/entries` returns 401 (not 302); only then change GDH's URL (this resets its upload marker, so it re-sends 24 h, harmlessly); check a new `GDH upload:` log line; then remove the old hostname from tunnel and Access.
 
