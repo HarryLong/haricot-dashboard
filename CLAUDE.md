@@ -11,7 +11,7 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Milestones 1 (tunnel) and 2 (skeleton) done. `https://glucose-dev.haricot.dev/api/health`
   answers through the tunnel; full schema created by Alembic migration `0001`.
 - Domain `haricot.dev` on Cloudflare; only `glucose-dev.haricot.dev` → `http://app:8000` is routed.
-- Windows PC runs Docker Desktop on WSL 2. Git not yet installed (repo not under version control).
+- Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
 - Next: milestone 3, GDH ingestion (`POST /api/v1/entries`).
 
 ## Layout and commands
