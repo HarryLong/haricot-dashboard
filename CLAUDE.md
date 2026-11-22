@@ -86,8 +86,8 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Glucose dashboard = all glucose + insulin data. Fitness dashboard reuses those
   components (time-range props) and overlays Strava streams. Keep them as shared components.
 - Strava data obtained through the Strava API is shown only to me and must not be fed to AI models
-  (Strava API terms): never expose it through the MCP server (milestone 9). Activities from a
-  non-API source (Strava bulk export, bike-computer FIT files) are not bound by that agreement.
+  (Strava API terms): never expose it through our MCP server (milestone 9). For AI on rides the
+  agent uses Strava's official MCP server (allowed for subscribers' own data) next to ours.
 - AI access = remote MCP server on the Pi (`/mcp` in the app, own OAuth, Access bypass, 401 not
   redirect, read-only tools). See `docs/architecture.md` → "AI access (MCP)".
 - Never commit `.env`; keep `.env.example` up to date.

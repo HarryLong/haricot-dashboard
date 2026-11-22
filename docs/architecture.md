@@ -74,7 +74,7 @@ GDH settings: Transfer → Nightscout → URL `https://glucose-dev.haricot.dev` 
 - **Webhook:** subscription to `/strava/webhook`. Strava first sends a `GET` with `hub.challenge` that we echo. Then each new/updated/deleted activity triggers a small `POST` (`object_type`, `object_id`, `aspect_type`, `owner_id`), no ride data.
 - **Fetch:** worker calls `GET /activities/{id}` and `GET /activities/{id}/streams` (keys: time, distance, latlng, altitude, velocity_smooth, heartrate, cadence, watts, temp, moving, grade_smooth). Outbound, no tunnel needed.
 - **Backfill:** paged `GET /athlete/activities`, throttled under 200 requests / 15 min and 2,000 / day.
-- **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models. This binds data **obtained through the Strava API**, so Strava-API data is never exposed through the MCP server. The same activities obtained **outside the API** (Strava's "Download your data" bulk export, or the original FIT files from the bike computer / Zwift) are the user's own export and are not covered by the API agreement; importing those is the route to AI analysis of rides (open question: check Strava's current wording before relying on it).
+- **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models. This binds data **obtained through the Strava API**, so Strava-API data is never exposed through our MCP server. For AI analysis of rides, use **Strava's own MCP server**: its policy lets subscribers "access the Strava MCP in connection with their personal use of their own Strava data … and … bring their own AI Application to interact with their own data through the Strava MCP" (subject to the operational requirements on the Strava developer site). The agent connects to both MCP servers and combines them (see "AI access (MCP)"). Fallback if that ever changes: the user's own non-API exports (Strava bulk export, bike-computer FIT files).
 - Zwift rides arrive like any other activity, without GPS.
 
 ### Glooko export (manual upload)
@@ -266,10 +266,12 @@ Decided 2026-11-22; milestone 9. Instead of building an AI agent into the app, t
 | `get_daily_pattern(from, to)` | AGP percentiles per 15 min |
 | `get_insulin(from, to)` | Boluses with carbs, basal segments, daily totals |
 | `find_episodes(kind, from, to)` | Lows/highs with context: boluses/carbs, notes, set age, pump alarms before each |
+| `get_window_context(from, to)` | Everything for one time window in a single call (glucose, boluses/carbs, basal, notes, set age, pump alarms) plus a summary (start/min/max/end glucose, steepest drop rate). Made for activity windows the agent gets from Strava's MCP (e.g. start − 1 h to end + 6 h) |
 | `list_notes(from, to)`, `list_set_changes(from, to)` | Manual entries |
 | `query_sql(sql)` (optional) | Ad-hoc read-only SQL through a dedicated Postgres role: `SELECT` on glucose/insulin/notes/set-change tables only, `statement_timeout`, row cap |
 
-- **Never exposed:** Strava-API data (activities, streams), secrets/settings, the `setting`/`job` tables. Strava activities may be exposed only if imported from a non-API source (bulk export / FIT files), see Strava constraints.
+- **Never exposed:** Strava-API data (activities, streams), secrets/settings, the `setting`/`job` tables.
+- **Rides:** the agent gets activities from **Strava's official MCP server** (allowed for subscribers' own data with their own AI application) and asks ours for the matching glucose/insulin context, typically via `get_window_context`. Our server never relays Strava data.
 - Writes (e.g. `add_note`) are out of scope at first; if added later, explicit and narrow.
 - Privacy: every tool call sends health data to the AI provider the user connects; that is the user's choice per agent.
 - Medical: agent output is informational; therapy changes go through the care team.
@@ -349,7 +351,7 @@ Set up 2026-11-22 for `glucose-dev.haricot.dev` (moved forward from milestone 8,
 **Open questions**
 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
-- [ ] Rides for AI analysis: import Strava bulk export / bike-computer FIT files as a second, non-API activity source? Check Strava's current terms first.
+- [x] Rides for AI analysis: via Strava's official MCP server, combined by the agent with ours (2026-11-22). Check Strava's MCP operational requirements (auth, rate limits) when setting it up.
 - [ ] MCP OAuth implementation: in-app authorization server or a Cloudflare feature in front (decide at milestone 9 against the then-current MCP authorization spec).
 - [x] Frontend stack: decided (Vue 3, ECharts; PrimeVue dropped for licensing).
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
