@@ -1,4 +1,4 @@
-# Raspberry Pi setup plan (milestone 8, diabetes side)
+# Raspberry Pi setup plan (milestone 8, Haricot on the Pi; diabetes side first)
 
 Written 2026-11-22, to be carried out once the SSD arrives. Goal: the diabetes dashboard
 runs on the Raspberry Pi 3 B+ (production) at the same addresses as today, while the PC
@@ -24,21 +24,21 @@ phone). Steps marked **(Claude)** are scripts and configuration I prepare and ru
    - Operating system: **Raspberry Pi OS Lite (64-bit)** (under "Raspberry Pi OS (other)")
    - Storage: the **Intenso SSD** (double-check it is not another drive)
 2. In the customisation settings ("Edit settings"):
-   - Hostname: `diabetes-pi`
+   - Hostname: `haricot-pi`
    - Username and a strong password (note them in your password manager)
    - Time zone `Europe/Zurich`, keyboard layout as you use it
    - No Wi-Fi (we use the cable)
    - Services: **enable SSH**; ideally "allow public-key authentication only" with your PC's
      public key (I can generate one with you if you don't have one)
 3. Write, then plug the SSD into the Pi (no SD card), connect the network cable, then power.
-4. Wait ~2 minutes; on the PC: `ping diabetes-pi.local` (or look up its address in the router).
+4. Wait ~2 minutes; on the PC: `ping haricot-pi.local` (or look up its address in the router).
 
 *If it doesn't boot from the SSD* (rare with portable SSDs): put a small SD card in with only
 the boot files; we set that up together.
 
 ## 2. Base system (Claude, guided over SSH, ~20 min)
 
-- `ssh <user>@diabetes-pi.local`; full system update; reboot.
+- `ssh <user>@haricot-pi.local`; full system update; reboot.
 - Install Docker (official repository) and the compose plugin; Docker starts at boot, so the
   dashboard comes back by itself after a power cut.
 - Reduce writes to the SSD:
@@ -62,7 +62,7 @@ the boot files; we set that up together.
 ## 4. New tunnel for the Pi (you, ~5 min)
 
 1. Cloudflare Zero Trust → Networks → Tunnels → **Create a tunnel**, type cloudflared, name
-   `glucose-pi`.
+   `haricot-pi`.
 2. Copy the **token** (the long string in the install command); don't add any hostnames yet.
 3. Give me the token via the Pi's `.env` (step 5), not in chat if you prefer.
 
@@ -83,8 +83,8 @@ Order matters (GDH and the Access redirect trap, see architecture → Cloudflare
    `pg_restore` on the Pi. GDH keeps uploading to the PC in the meantime. Avoid adding notes
    or set changes during this step.
 2. **(you)** In Cloudflare, move the two addresses to the new tunnel: remove
-   `diabetes.haricot.dev` and `fitness.haricot.dev` from tunnel `glucose-dev`, add them to
-   `glucose-pi` (service **HTTP** → `app:8000`). Access applications stay as they are.
+   `diabetes.haricot.dev` and `fitness.haricot.dev` from tunnel `haricot-dev`, add them to
+   `haricot-pi` (service **HTTP** → `app:8000`). Access applications stay as they are.
 3. **(Claude)** Check through the internet: login redirect on both addresses,
    `POST /api/v1/entries` answers 401 (not 302), and the requests show up in the **Pi's** log.
 4. **(you)** Make GDH re-send the last 24 hours, to fill the readings that reached the PC after
@@ -96,7 +96,7 @@ Order matters (GDH and the Access redirect trap, see architecture → Cloudflare
    for a few weeks as a fallback. The PC stays the development machine, with its own copy.
 
 **Way back** if anything goes wrong in steps 2–5: move the two addresses back to tunnel
-`glucose-dev` and start the PC stack again; nothing is lost (GDH buffers 24 h).
+`haricot-dev` and start the PC stack again; nothing is lost (GDH buffers 24 h).
 
 ## 7. Backups (Claude + you, ~30 min, can follow a few days later)
 

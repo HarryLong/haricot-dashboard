@@ -10,7 +10,7 @@ export const SECTIONS: { key: Section; label: string }[] = [
   { key: 'infusion', label: 'Infusion sets' },
 ]
 
-const STORAGE_KEY = 'glucose.dashboard.sections'
+const STORAGE_KEY = 'haricot.dashboard.sections'
 
 function load(): Record<Section, boolean> {
   const all: Record<Section, boolean> = { glucose: true, insulin: true, infusion: true }

@@ -14,7 +14,7 @@ export const PRESETS: { value: Preset; label: string; hours: number }[] = [
   { value: '90d', label: '90 d', hours: 24 * 90 },
 ]
 
-const STORAGE_KEY = 'glucose.window'
+const STORAGE_KEY = 'haricot.window'
 
 function loadPreset(): Preset {
   try {

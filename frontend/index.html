@@ -10,7 +10,16 @@
       // Default is dark (attribute above); 'auto' removes it to follow the device.
       if (location.hostname.indexOf('fitness.') === 0) document.title = 'Fitness'
       try {
-        var t = localStorage.getItem('glucose.theme')
+        // One-time move of settings saved under the old 'glucose.' prefix (renamed 2026-11-22).
+        for (var i = localStorage.length - 1; i >= 0; i--) {
+          var k = localStorage.key(i)
+          if (k && k.indexOf('glucose.') === 0) {
+            var nk = 'haricot.' + k.slice(8)
+            if (localStorage.getItem(nk) === null) localStorage.setItem(nk, localStorage.getItem(k))
+            localStorage.removeItem(k)
+          }
+        }
+        var t = localStorage.getItem('haricot.theme')
         if (t === 'light') document.documentElement.setAttribute('data-theme', 'light')
         else if (t === 'auto') document.documentElement.removeAttribute('data-theme')
       } catch (e) {}

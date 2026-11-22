@@ -1,4 +1,6 @@
-# Glucose & Ride Dashboard — Architecture
+# Haricot — Architecture
+
+Haricot is the umbrella for my self-hosted personal dashboards under `*.haricot.dev`: today the diabetes dashboard (`diabetes.haricot.dev`), next the fitness dashboard (`fitness.haricot.dev`), possibly more later. Infrastructure names are generic (`haricot`): compose project, Docker image (`haricot:dev`), database and user (`haricot`), Pi hostname (`haricot-pi`), tunnels (`haricot-dev` on the PC, `haricot-pi`). "Diabetes"/"glucose" and "fitness" are used only for what is specific to them.
 
 As of 2026-11-22. Source of truth for this project; update it when a decision changes.
 
@@ -226,7 +228,7 @@ Chart conventions (implemented in milestone 5):
 - Glucose ranges use a diverging scale: dark red / red (lows) | neutral grey (in range) | amber / dark amber (highs). Red/green was rejected: green next to red fails colour-blind separation. Light and dark steps were validated separately (colour-blind and normal-vision separation pass); range colours always come with labels and values.
 - The AGP is only drawn for windows of 7 days or more (14 recommended); it has a table view. The time-in-ranges list doubles as its table.
 - API values are mg/dL; the frontend converts to mmol/L (`src/units.ts`). Long windows (> 14 days) get averaged glucose (30 min for 90 days) to keep ~5,000 points.
-- Theme: per-device setting in the Settings dialog, **Dark (default)**, Light or Automatic (follow the device's `prefers-color-scheme`); stored in localStorage (`glucose.theme`), applied as `data-theme` on `<html>` by an inline script in `index.html` before the app loads (no flash). CSS dark tokens live under `:root[data-theme='dark']` and, for Automatic, under the media query with `:root:not([data-theme])`; chart colours follow via `isDark` in `src/theme.ts`.
+- Theme: per-device setting in the Settings dialog, **Dark (default)**, Light or Automatic (follow the device's `prefers-color-scheme`); stored in localStorage (`haricot.theme`; all browser settings use the `haricot.` prefix, older `glucose.` keys are moved once on load), applied as `data-theme` on `<html>` by an inline script in `index.html` before the app loads (no flash). CSS dark tokens live under `:root[data-theme='dark']` and, for Automatic, under the media query with `:root:not([data-theme])`; chart colours follow via `isDark` in `src/theme.ts`.
 
 The app has two dashboards plus a data page. The **glucose dashboard** holds all glucose and insulin data. The **fitness dashboard** reuses its components (glucose chart, insulin and carb markers, basal strip) for an activity's time window and overlays Strava data on top. Building those as shared Vue components, each taking a time range, keeps the two pages consistent.
 
@@ -240,9 +242,9 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 | All pages | Settings | Gear icon in the top bar opens a settings dialog (native `<dialog>`): theme (per device, applies immediately) and infusion set change interval (server-side) |
 | Data | Data (`/data`) | Built 2026-11-22. Glooko import (drag & drop or file picker, result table: in file / new / updated / skipped because GDH had it; on failure "nothing was changed"); data status per source with date ranges, last GDH reading, a hint when Glooko insulin data is ≥ 2 days old, glucose gaps > 30 min in the last 7 days; import history. Strava connect/backfill status to be added in milestone 6 |
 
-Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`, needs Node LTS) proxies `/api` to FastAPI on `127.0.0.1:8000`, so the frontend hot-reloads while the backend runs in Docker. Without local Node, build in a container: `docker run --rm -v ${PWD}/frontend:/app -v glucose-fe-node-modules:/app/node_modules -w /app node:24-alpine npm run build`. The Docker image builds the frontend in its own Node stage and FastAPI serves it (SPA fallback to `index.html`).
+Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`, needs Node LTS) proxies `/api` to FastAPI on `127.0.0.1:8000`, so the frontend hot-reloads while the backend runs in Docker. Without local Node, build in a container: `docker run --rm -v ${PWD}/frontend:/app -v haricot-fe-node-modules:/app/node_modules -w /app node:24-alpine npm run build`. The Docker image builds the frontend in its own Node stage and FastAPI serves it (SPA fallback to `index.html`).
 
-Backend development: `docker-compose.dev.yaml` (enabled on the PC via `COMPOSE_FILE` in `.env`) mounts `backend/app` and `backend/alembic` into the containers, runs uvicorn with `--reload`, and publishes Postgres on `127.0.0.1:5433`. Tests (`uv run pytest` in `backend/`) create a separate `glucose_test` database there, apply the Alembic migrations, and hit the API through FastAPI's TestClient.
+Backend development: `docker-compose.dev.yaml` (enabled on the PC via `COMPOSE_FILE` in `.env`) mounts `backend/app` and `backend/alembic` into the containers, runs uvicorn with `--reload`, and publishes Postgres on `127.0.0.1:5433`. Tests (`uv run pytest` in `backend/`) create a separate `haricot_test` database there, apply the Alembic migrations, and hit the API through FastAPI's TestClient.
 
 ## AI access (MCP)
 
@@ -295,7 +297,8 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | --- | --- | --- |
 | Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from an external HDD |
 | Hostnames | `diabetes.haricot.dev` (diabetes side, GDH uploads) and `fitness.haricot.dev` (fitness side, Strava OAuth callback and webhook); both route to the same `app` (was `glucose-dev.haricot.dev` until 2026-11-22) | the same two hostnames: at the move, their routes are switched to the Pi's tunnel, so GDH, Strava, bookmarks and the Access setup don't change |
-| Tunnel | `glucose-dev` | separate tunnel, e.g. `glucose-pi` |
+| Tunnel | `haricot-dev` (created as `glucose-dev`; rename in Cloudflare) | separate tunnel `haricot-pi` |
+| Pi hostname | – | `haricot-pi` |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
 
 **Raspberry Pi 3 B+ notes** (decided 2026-11-22)

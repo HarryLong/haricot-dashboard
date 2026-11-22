@@ -1,4 +1,4 @@
-"""Test setup: a separate `glucose_test` database in the compose Postgres.
+"""Test setup: a separate `haricot_test` database in the compose Postgres.
 
 Run from backend/ with the dev compose file active (db exposed on 127.0.0.1:5433):
     uv run pytest
@@ -14,12 +14,12 @@ BACKEND = Path(__file__).resolve().parents[1]
 _env = dotenv_values(BACKEND.parent / ".env")
 
 # Must be set before anything imports app.config / app.db.
-os.environ["POSTGRES_USER"] = _env.get("POSTGRES_USER") or "glucose"
+os.environ["POSTGRES_USER"] = _env.get("POSTGRES_USER") or "haricot"
 os.environ["POSTGRES_PASSWORD"] = _env.get("POSTGRES_PASSWORD") or ""
 # 127.0.0.1, not localhost: on Windows localhost tries ::1 first and hangs.
 os.environ["POSTGRES_HOST"] = os.environ.get("TEST_POSTGRES_HOST", "127.0.0.1")
 os.environ["POSTGRES_PORT"] = os.environ.get("TEST_POSTGRES_PORT", "5433")
-os.environ["POSTGRES_DB"] = "glucose_test"
+os.environ["POSTGRES_DB"] = "haricot_test"
 os.environ["NS_API_SECRET"] = "test-secret"
 os.environ["CF_ACCESS_TEAM_DOMAIN"] = "test.cloudflareaccess.com"
 os.environ["CF_ACCESS_AUD"] = "test-aud"
@@ -44,8 +44,8 @@ def database():
     admin_url = get_settings().database_url.set(database="postgres")
     admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
-        conn.execute(text("DROP DATABASE IF EXISTS glucose_test WITH (FORCE)"))
-        conn.execute(text("CREATE DATABASE glucose_test"))
+        conn.execute(text("DROP DATABASE IF EXISTS haricot_test WITH (FORCE)"))
+        conn.execute(text("CREATE DATABASE haricot_test"))
     admin.dispose()
 
     command.upgrade(Config(str(BACKEND / "alembic.ini")), "head")

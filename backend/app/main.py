@@ -23,7 +23,7 @@ from app.auth import require_access
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-app = FastAPI(title="Glucose & Ride Dashboard", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Haricot", docs_url=None, redoc_url=None, openapi_url=None)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Public (own secrets / healthcheck)

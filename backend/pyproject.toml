@@ -1,7 +1,7 @@
 [project]
-name = "glucose-dashboard"
+name = "haricot"
 version = "0.1.0"
-description = "Self-hosted glucose, insulin and Strava dashboard (backend)"
+description = "Haricot: self-hosted personal dashboards (diabetes, fitness), backend"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic>=1.20.1",

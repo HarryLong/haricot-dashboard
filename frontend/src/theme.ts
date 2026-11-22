@@ -84,7 +84,7 @@ const DARK: Palette = {
 // device's colour-scheme preference). index.html applies the stored value before the app
 // loads, to avoid a flash of the wrong theme.
 export type ThemePref = 'dark' | 'light' | 'auto'
-const STORAGE_KEY = 'glucose.theme'
+const STORAGE_KEY = 'haricot.theme'
 
 function loadPref(): ThemePref {
   try {

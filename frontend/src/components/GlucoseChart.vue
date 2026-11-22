@@ -82,7 +82,7 @@ const LAYERS: { key: Layer; label: string }[] = [
   { key: 'notes', label: 'Notes' },
   { key: 'events', label: 'Pump alarms' },
 ]
-const STORAGE_KEY = 'glucose.chart.layers'
+const STORAGE_KEY = 'haricot.chart.layers'
 
 function loadLayers(): Record<Layer, boolean> {
   const all: Record<Layer, boolean> = {

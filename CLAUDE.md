@@ -1,7 +1,13 @@
-# Glucose & Ride Dashboard
+# Haricot
 
-Personal, self-hosted web app: glucose + insulin dashboard and a fitness dashboard
-(Strava activities with glucose/insulin overlaid). Single user (me).
+Personal, self-hosted dashboards under `*.haricot.dev`: the diabetes dashboard (glucose +
+insulin), the fitness dashboard (Strava activities with glucose/insulin overlaid), possibly more
+later. Single user (me).
+
+**Naming:** anything generic or infrastructure-related is called `haricot` (compose project,
+image `haricot:dev`, database/user `haricot`, Pi `haricot-pi`, tunnels `haricot-dev`/`haricot-pi`,
+browser-storage prefix `haricot.`). Use "diabetes"/"glucose" or "fitness" only for things that
+are specific to that domain (pages, API routes like `/api/glucose`, tables like `glucose_reading`).
 
 **Read `docs/architecture.md` first.** It is the source of truth for decisions,
 data model, API, metrics, frontend pages and deployment. Update it when a decision changes.
@@ -9,11 +15,12 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 ## Status (2026-11-22)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
-- Public addresses (same app, same tunnel `glucose-dev` → `http://app:8000`; later pointed at the Pi):
+- Public addresses (same app, same tunnel `haricot-dev` (created as `glucose-dev`) → `http://app:8000`; later pointed at the Pi):
   `https://diabetes.haricot.dev` = diabetes side + GDH uploads; `https://fitness.haricot.dev` =
   fitness side + Strava callback/webhook (`FITNESS_BASE_URL`). The frontend chooses the side by
   hostname (`frontend/src/site.ts`). Was `glucose-dev.haricot.dev` until 2026-11-22.
-- Windows PC runs Docker Desktop on WSL 2. Git repo initialised (branch `main`, local only, no remote).
+- Windows PC runs Docker Desktop on WSL 2. Git repo on branch `main`, remote on GitHub (the user
+  pushes; Claude only commits).
 - Milestone 3 done: GDH uploads live to `POST /api/v1/entries` (`backend/app/nightscout.py`,
   `backend/app/glucose.py`). GDH sends ~every 5 min; occasional 10–20 min gaps come from GDH's side.
 - Milestone 4 done: Glooko importer (`backend/app/glooko.py`, CLI only for now:
@@ -33,8 +40,8 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   tests against the dev stack use the real DB, so they may only modify or delete entries they
   created themselves (track their ids) and must clean them up. Better: run browser tests that
   write data against a throwaway instance on the test DB:
-  `docker compose run -d --name gd-uitest --no-deps -e POSTGRES_DB=glucose_test -p 127.0.0.1:8001:8000 app`
-  (then `docker rm -f gd-uitest`); `glucose_test` is recreated by the next `uv run pytest`.
+  `docker compose run -d --name haricot-uitest --no-deps -e POSTGRES_DB=haricot_test -p 127.0.0.1:8001:8000 app`
+  (then `docker rm -f haricot-uitest`); `haricot_test` is recreated by the next `uv run pytest`.
 - Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
   data status and gaps.
 - Next: milestone 8 (diabetes side on the Pi) once the Intenso TX100 USB-C SSD arrives; follow
@@ -49,12 +56,12 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   On the PC, `.env` sets `COMPOSE_FILE` to include `docker-compose.dev.yaml`: source is mounted,
   `app` auto-reloads, `worker` needs `docker compose restart worker`, db on `127.0.0.1:5433`.
   Changing `.env` needs `docker compose up -d` (recreate), not just restart.
-- Tests (from `backend/`, stack running): `uv run pytest`. Uses database `glucose_test`.
+- Tests (from `backend/`, stack running): `uv run pytest`. Uses database `haricot_test`.
   Use `127.0.0.1`, not `localhost`, for host → container connections (::1 hangs on Windows).
 - Lint (from `backend/`): `uv run ruff check . ; uv run ruff format .`
 - Frontend (`frontend/`): `npm run dev` (Vite on :5173, proxies `/api` to 127.0.0.1:8000),
   `npm run build` (vue-tsc type-check + build). Without local Node, run npm in
-  `node:24-alpine` with `node_modules` in the `glucose-fe-node-modules` volume.
+  `node:24-alpine` with `node_modules` in the `haricot-fe-node-modules` volume.
 - Charts: overlay with switchable layers, but no free-floating second y-scale: events (bolus,
   carbs) are markers on the glucose line; a continuous second measure (basal) gets a confined
   band with its own axis. Fixed entity colours and the validated range palette live in

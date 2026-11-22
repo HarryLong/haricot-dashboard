@@ -2,7 +2,7 @@
 
 import { computed, reactive, watch } from 'vue'
 
-const STORAGE_KEY = 'glucose.collapsed'
+const STORAGE_KEY = 'haricot.collapsed'
 
 function load(): Record<string, boolean> {
   try {
