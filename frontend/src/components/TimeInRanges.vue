@@ -4,7 +4,10 @@
 import { computed } from 'vue'
 
 import type { Metrics } from '../api'
+import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
+import InfoText from './InfoText.vue'
+import InfoTip from './InfoTip.vue'
 
 const props = defineProps<{ metrics: Metrics | undefined }>()
 
@@ -33,7 +36,10 @@ function perDay(pct: number): string {
 
 <template>
   <section class="card">
-    <h2>Time in ranges</h2>
+    <h2>
+      Time in ranges
+      <InfoTip label="About time in ranges"><InfoText :info="METRIC_INFO['Time in ranges']!" /></InfoTip>
+    </h2>
     <template v-if="rows.length">
       <div class="bar" role="img" :aria-label="rows.map((r) => `${r.label} ${r.pct.toFixed(1)}%`).join(', ')">
         <div

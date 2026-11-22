@@ -5,8 +5,11 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 
 import { api, type InsulinDay } from '../api'
+import InfoText from '../components/InfoText.vue'
+import InfoTip from '../components/InfoTip.vue'
 import WindowSelector from '../components/WindowSelector.vue'
 import { VChart } from '../echarts'
+import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
 import { range, rangeKey } from '../window'
 
@@ -169,22 +172,34 @@ const fmt = (v: number | null | undefined, digits = 1) => (v == null ? '–' : v
     <template v-else-if="insulin.data.value">
       <div class="tiles">
         <div class="card tile">
-          <div class="label">Total daily dose</div>
+          <div class="label">
+            Total daily dose
+            <InfoTip label="About total daily dose"><InfoText :info="METRIC_INFO['Total daily dose']!" /></InfoTip>
+          </div>
           <div class="value">{{ fmt(summary.tdd) }} U</div>
           <div class="muted small">average of {{ summary.days }} days</div>
         </div>
         <div class="card tile">
-          <div class="label">Basal / bolus</div>
+          <div class="label">
+            Basal / bolus
+            <InfoTip label="About basal and bolus"><InfoText :info="METRIC_INFO['Basal / bolus']!" /></InfoTip>
+          </div>
           <div class="value">{{ fmt(summary.basal) }} / {{ fmt(summary.bolus) }} U</div>
           <div class="muted small">basal {{ fmt(summary.basalShare, 0) }}% of total</div>
         </div>
         <div class="card tile">
-          <div class="label">Carbs</div>
+          <div class="label">
+            Carbs
+            <InfoTip label="About carbs"><InfoText :info="METRIC_INFO['Carbs']!" /></InfoTip>
+          </div>
           <div class="value">{{ fmt(summary.carbs, 0) }} g/day</div>
           <div class="muted small">entered with boluses</div>
         </div>
         <div class="card tile">
-          <div class="label">Boluses</div>
+          <div class="label">
+            Boluses
+            <InfoTip label="About boluses"><InfoText :info="METRIC_INFO['Boluses']!" /></InfoTip>
+          </div>
           <div class="value">{{ fmt(summary.boluses) }} /day</div>
         </div>
       </div>

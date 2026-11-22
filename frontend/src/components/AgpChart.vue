@@ -6,9 +6,12 @@ import { computed, ref } from 'vue'
 
 import { api, type Range } from '../api'
 import { VChart } from '../echarts'
+import { METRIC_INFO } from '../metricInfo'
 import { palette } from '../theme'
 import { TARGET_MMOL, toMmol } from '../units'
 import { rangeKey } from '../window'
+import InfoText from './InfoText.vue'
+import InfoTip from './InfoTip.vue'
 
 const props = defineProps<{ range: Range }>()
 
@@ -151,7 +154,10 @@ const tableRows = computed(() => {
 
 <template>
   <section class="card">
-    <h2>Daily pattern (AGP)</h2>
+    <h2>
+      Daily pattern (AGP)
+      <InfoTip label="About the daily pattern"><InfoText :info="METRIC_INFO['Daily pattern (AGP)']!" /></InfoTip>
+    </h2>
     <p v-if="tooShort" class="muted">
       The daily pattern needs at least {{ MIN_DAYS }} days of data (14 recommended). Choose a
       longer window.

@@ -2,7 +2,10 @@
 import { computed } from 'vue'
 
 import type { Metrics } from '../api'
+import { METRIC_INFO } from '../metricInfo'
 import { fmtMmol, fmtPct } from '../units'
+import InfoText from './InfoText.vue'
+import InfoTip from './InfoTip.vue'
 
 const props = defineProps<{ metrics: Metrics | undefined }>()
 
@@ -128,7 +131,12 @@ const tiles = computed<Tile[]>(() => {
 <template>
   <div v-if="tiles.length" class="tiles">
     <div v-for="tile in tiles" :key="tile.label" class="card tile">
-      <div class="label">{{ tile.label }}</div>
+      <div class="label">
+        {{ tile.label }}
+        <InfoTip v-if="METRIC_INFO[tile.label]" :label="`About ${tile.label}`">
+          <InfoText :info="METRIC_INFO[tile.label]!" />
+        </InfoTip>
+      </div>
       <div class="value">{{ tile.value }}</div>
       <div v-if="tile.detail" class="detail muted">{{ tile.detail }}</div>
       <div v-if="tile.target" class="target">
