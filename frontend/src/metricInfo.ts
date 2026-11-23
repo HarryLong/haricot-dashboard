@@ -139,6 +139,24 @@ export const METRIC_INFO: Record<string, Info> = {
       'Average grams of carbohydrate per day, as entered on the pump with boluses. Carbs eaten without an entry are not included.',
     ],
   },
+  'Insulin per 10 g carbs': {
+    text: [
+      'Total daily insulin (basal + bolus) divided by the carbs entered that day, times 10, over the window. It includes what CamAPS adjusted automatically.',
+      'A proxy for insulin sensitivity: if it goes down, you needed less insulin for the same food (more sensitive, e.g. after more exercise); if it goes up, you needed more (e.g. illness, stress, less activity). Days without entered carbs or with inconsistent Glooko totals are left out.',
+    ],
+  },
+  'Estimated ISF': {
+    text: [
+      'Insulin sensitivity factor estimated with the "100 rule": 100 ÷ total daily dose, in mmol/L per unit. This is the textbook rule of thumb used to choose a starting ISF; it is calculated from your daily dose, not measured.',
+      'Measuring ISF needs correction boluses without food or other insulin for hours; with CamAPS these are rare (one usable case in three months) and CamAPS reduces basal afterwards, which distorts the result. Use the trend, not the exact number, and discuss setting changes with your care team.',
+    ],
+  },
+  'Basal per day': {
+    text: [
+      'Average basal insulin CamAPS actually delivered per day (from the Glooko daily totals).',
+      "CamAPS raises or lowers basal in response to your glucose, so less basal at similar glucose levels suggests higher insulin sensitivity, and more basal lower sensitivity.",
+    ],
+  },
   'Set changes': {
     text: ['Number of infusion set changes recorded in the selected window.'],
   },

@@ -206,6 +206,14 @@ All metrics are computed server-side in Python over the selected window (presets
 | Low episodes | count of periods < 3.9 for ≥ 15 min | — |
 | High episodes | count of periods > 13.9 for ≥ 15 min | — |
 
+Insulin-need indicators (frontend `stats.ts`, Insulin tiles; added 2026-11-23). A measured insulin sensitivity factor needs clean correction boluses (no carbs or other bolus for ±3 h, high start, readings 3 h later): only **1** such case in ~3 months of data, and CamAPS lowers basal after corrections, which distorts the drop. So the dashboard shows proxies instead, over days with consistent Glooko totals; neutral in compare mode:
+
+| Indicator | Definition |
+| --- | --- |
+| Insulin per 10 g carbs | Σ total daily insulin ÷ Σ carbs entered × 10 (days with carbs) |
+| Estimated ISF | "100 rule": 100 ÷ average total daily dose, mmol/L per U; an estimate from TDD, not a measurement |
+| Basal per day | average basal delivered by CamAPS (daily totals) |
+
 Formulas:
 
 - GMI (%) = 3.31 + 0.02392 × mean glucose (mg/dL); GMI (mmol/mol) = 12.71 + 4.70587 × mean glucose (mmol/L)

@@ -245,6 +245,47 @@ export function insulinTiles(days: InsulinDay[] | undefined): Tile[] {
       digits: 0,
     }),
     t({ label: 'Boluses', value: `${fmt(boluses)} /day`, num: boluses, diffUnit: ' /day', digits: 1 }),
+    ...sensitivityTiles(consistent, tdd, basal),
+  ]
+}
+
+/**
+ * Indicators of insulin need, as a stand-in for insulin sensitivity. A measured ISF needs
+ * clean correction boluses, which a closed loop (CamAPS) makes rare and confounds by
+ * adjusting basal. Neutral in compare mode: a change is information, not good or bad.
+ */
+function sensitivityTiles(consistent: InsulinDay[], tdd: number | null, basal: number | null): Tile[] {
+  const withCarbs = consistent.filter((d) => d.carbs_g > 0)
+  const insulinSum = withCarbs.reduce((a, d) => a + d.total_u!, 0)
+  const carbSum = withCarbs.reduce((a, d) => a + d.carbs_g, 0)
+  const perTenGrams = carbSum > 0 ? (10 * insulinSum) / carbSum : null
+  const isf = tdd ? 100 / tdd : null
+  const t = (tile: Omit<Tile, 'type'>): Tile => ({ type: 'insulin', ...tile })
+  return [
+    t({
+      label: 'Insulin per 10 g carbs',
+      value: perTenGrams == null ? '–' : `${perTenGrams.toFixed(2)} U`,
+      detail: `whole day, ${withCarbs.length} days`,
+      num: perTenGrams,
+      diffUnit: ' U',
+      digits: 2,
+    }),
+    t({
+      label: 'Estimated ISF',
+      value: isf == null ? '–' : `${isf.toFixed(1)} mmol/L/U`,
+      detail: '100 ÷ total daily dose (estimate)',
+      num: isf,
+      diffUnit: ' mmol/L/U',
+      digits: 1,
+    }),
+    t({
+      label: 'Basal per day',
+      value: `${fmt(basal)} U`,
+      detail: 'delivered by CamAPS',
+      num: basal,
+      diffUnit: ' U',
+      digits: 1,
+    }),
   ]
 }
 
