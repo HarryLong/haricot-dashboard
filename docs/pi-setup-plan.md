@@ -86,7 +86,17 @@ Original checklist:
 2. Copy the **token** (the long string in the install command); don't add any hostnames yet.
 3. Give me the token via the Pi's `.env` (step 5), not in chat if you prefer.
 
-## 5. First start on the Pi (Claude, ~15 min)
+## 5. First start on the Pi (Claude, ~15 min) — done 2026-11-28 (steps 4 and 5)
+
+Result: tunnel `haricot-pi` created (no hostnames yet); Pi `~/haricot/.env` built from the PC's
+(PC-only lines removed, `COMPOSE_PROFILES=tunnel`, own `TUNNEL_TOKEN`); db/app/worker/cloudflared
+running, migrations applied to an empty database, worker alive, 4 tunnel connections
+registered; ~515 MB RAM free, ~44 °C. Pitfall seen: the tunnel **ID** (36-character UUID) is
+not the **token** (long string starting with `eyJ`, from the Docker install command after
+`--token`). Note: `docker stats` shows 0 B memory per container on the Pi (memory cgroup
+accounting is off in the kernel command line); harmless, `free -m` shows the totals.
+
+Original checklist:
 
 - Copy the project's compose file and `.env` to the Pi; in the Pi's `.env`: the new
   `TUNNEL_TOKEN`, `COMPOSE_PROFILES=tunnel`, no `COMPOSE_FILE` line. `CF_ACCESS_AUD`,
