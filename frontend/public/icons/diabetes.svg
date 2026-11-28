@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full-bleed background; the drop stays inside the maskable safe zone (inner 80 %). -->
+  <rect width="512" height="512" fill="#0d0d0d"/>
+  <path d="M256 104 C256 104 156 228 156 300 a100 100 0 0 0 200 0 C356 228 256 104 256 104 Z" fill="#2a78d6"/>
+  <path d="M206 302 a50 50 0 0 0 42 48" fill="none" stroke="#f0efec" stroke-opacity="0.55" stroke-width="16" stroke-linecap="round"/>
+</svg>

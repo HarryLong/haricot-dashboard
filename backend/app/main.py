@@ -4,9 +4,9 @@ import logging
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import (
@@ -36,6 +36,39 @@ app.include_router(infusion_api.router)
 app.include_router(notes_api.router)
 app.include_router(data_api.router)
 app.include_router(user_settings.router)
+
+
+@app.get("/manifest.webmanifest", include_in_schema=False)
+def manifest(request: Request) -> JSONResponse:
+    """Web app manifest: lets the phone install the dashboard as a full-screen app.
+
+    Named after the side the hostname serves (as frontend/src/site.ts decides). Holds no
+    data; Cloudflare Access still guards it (index.html fetches it with credentials).
+    """
+    side = "fitness" if request.url.hostname.startswith("fitness.") else "diabetes"
+    return JSONResponse(
+        {
+            "id": "/",
+            "name": side.capitalize(),
+            "short_name": side.capitalize(),
+            "start_url": "/",
+            "scope": "/",
+            "display": "standalone",
+            "background_color": "#0d0d0d",
+            "theme_color": "#0d0d0d",
+            "icons": [
+                {
+                    "src": f"/icons/{side}-{size}.png",
+                    "sizes": f"{size}x{size}",
+                    "type": "image/png",
+                    "purpose": purpose,
+                }
+                for size in (192, 512)
+                for purpose in ("any", "maskable")
+            ],
+        },
+        media_type="application/manifest+json",
+    )
 
 
 @app.get("/api/openapi.json", include_in_schema=False, dependencies=[Depends(require_access)])

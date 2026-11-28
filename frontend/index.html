@@ -5,10 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
     <title>Diabetes</title>
+    <!-- Installable as a full-screen app (manifest served by the backend, named per hostname).
+         use-credentials: otherwise the browser fetches it without the Access cookie and gets
+         the login redirect. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <meta name="theme-color" content="#0d0d0d" />
+    <link id="icon" rel="icon" type="image/svg+xml" href="/icons/diabetes.svg" />
     <script>
       // Apply the per-device theme setting before anything is drawn (see src/theme.ts).
       // Default is dark (attribute above); 'auto' removes it to follow the device.
-      if (location.hostname.indexOf('fitness.') === 0) document.title = 'Fitness'
+      if (location.hostname.indexOf('fitness.') === 0) {
+        document.title = 'Fitness'
+        document.getElementById('icon').href = '/icons/fitness.svg'
+      }
       try {
         // One-time move of settings saved under the old 'glucose.' prefix (renamed 2026-11-22).
         for (var i = localStorage.length - 1; i >= 0; i--) {

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full-bleed background; the pulse line stays inside the maskable safe zone (inner 80 %). -->
+  <rect width="512" height="512" fill="#0d0d0d"/>
+  <polyline points="108,272 188,272 222,190 276,344 310,236 334,272 404,272" fill="none" stroke="#eb6834" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

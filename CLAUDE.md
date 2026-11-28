@@ -47,6 +47,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   write data against a throwaway instance on the test DB:
   `docker compose run -d --name haricot-uitest --no-deps -e POSTGRES_DB=haricot_test -p 127.0.0.1:8001:8000 app`
   (then `docker rm -f haricot-uitest`); `haricot_test` is recreated by the next `uv run pytest`.
+- Installable on the phone as a full-screen app (Chrome → Install app): `/manifest.webmanifest`
+  from `backend/app/main.py`, named/iconed per hostname; icons in `frontend/public/icons/`
+  (SVG source, PNGs rendered from it). No service worker, no push notifications (decided 2026-11-28).
 - Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
   data status and gaps, backup download.
 - Backups (`backend/app/backup.py`): worker `pg_dump -Fc` nightly 03:30 into `./backups/daily`
