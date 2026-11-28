@@ -36,7 +36,16 @@ phone). Steps marked **(Claude)** are scripts and configuration I prepare and ru
 *If it doesn't boot from the SSD* (rare with portable SSDs): put a small SD card in with only
 the boot files; we set that up together.
 
-## 2. Base system (Claude, guided over SSH, ~20 min)
+## 2. Base system (Claude, guided over SSH, ~20 min) — done 2026-11-28
+
+Result: Raspberry Pi OS (Debian 13 trixie, 64-bit) booting from the SSD; user `haricot` with
+key-only SSH and passwordless sudo; Docker 29.10 + Compose v5.8 from Docker's repository;
+script `deploy/pi/setup-base.sh` (idempotent). Deviations from the original plan: swap is the
+OS default **zram** (compressed RAM, no SSD writes, no swap file needed); `noatime` was already
+set; the journal stays **persistent but capped at 100 MB** (keeps logs across a crash; SSD
+writes are negligible). Fan wired to 5 V (pins 4/6), ~41 °C idle.
+
+Original checklist:
 
 - `ssh <user>@haricot-pi.local`; full system update; reboot.
 - Install Docker (official repository) and the compose plugin; Docker starts at boot, so the
