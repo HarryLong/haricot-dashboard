@@ -63,6 +63,10 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   `app` auto-reloads, `worker` needs `docker compose restart worker`, db on `127.0.0.1:5433`.
   Changing `.env` needs `docker compose up -d` (recreate), not just restart.
 - Tests (from `backend/`, stack running): `uv run pytest`. Uses database `haricot_test`.
+  Since 2026-11-28 Windows (Application Control / Smart App Control) blocks the venv's
+  `python.exe`, so run them in a container instead (from the repo root):
+  `docker run --rm --network haricot_default -v "${PWD}:/repo" -w /repo/backend -e UV_PROJECT_ENVIRONMENT=/tmp/venv -e UV_LINK_MODE=copy -e TEST_POSTGRES_HOST=db -e TEST_POSTGRES_PORT=5432 python:3.12-slim sh -c "pip install -q --root-user-action=ignore uv==0.13.7 && uv sync --locked -q && uv run -q pytest -q -p no:cacheprovider"`
+  (`uv run ruff …` on Windows still works.)
   Use `127.0.0.1`, not `localhost`, for host → container connections (::1 hangs on Windows).
 - Lint (from `backend/`): `uv run ruff check . ; uv run ruff format .`
 - Frontend (`frontend/`): `npm run dev` (Vite on :5173, proxies `/api` to 127.0.0.1:8000),
