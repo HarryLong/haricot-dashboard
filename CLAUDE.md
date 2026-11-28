@@ -55,7 +55,10 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 
 - `backend/` (uv project): `app/` (FastAPI `main.py`, `worker.py`, `models.py`, `config.py`),
   `alembic/versions/`. `Dockerfile` and `docker-compose.yaml` at the repo root.
-- Run stack: `docker compose up -d --build`. Logs: `docker compose logs -f app worker`.
+- Deploy to the Pi (production): `.\deploy\deploy-pi.ps1` (arm64 build on the PC, image over
+  SSH, pre-deploy DB backup, restart, health). The Pi never builds; `~/haricot/.env` there is
+  never touched by the script. SSH: `ssh haricot@haricot-pi` (key `~/.ssh/id_ed25519_haricot`).
+- Run stack (PC): `docker compose up -d --build`. Logs: `docker compose logs -f app worker`.
   On the PC, `.env` sets `COMPOSE_FILE` to include `docker-compose.dev.yaml`: source is mounted,
   `app` auto-reloads, `worker` needs `docker compose restart worker`, db on `127.0.0.1:5433`.
   Changing `.env` needs `docker compose up -d` (recreate), not just restart.

@@ -1,6 +1,7 @@
-# Development additions (prototype PC only). Enabled via COMPOSE_FILE in .env:
+# Development additions (PC only). Enabled via COMPOSE_FILE in .env:
 #   COMPOSE_FILE=docker-compose.yaml;docker-compose.dev.yaml   (";" on Windows, ":" on Linux)
-# Mounts the backend source so code changes apply without rebuilding the image.
+# Builds the image locally and mounts the backend source so code changes apply without
+# rebuilding.
 
 services:
   db:
@@ -8,6 +9,9 @@ services:
       - "127.0.0.1:5433:5432"   # for tests run on the host (uv run pytest)
 
   app:
+    build: .
+    image: haricot:dev
+    pull_policy: build             # local image, never pulled from a registry
     command: >
       sh -c "alembic upgrade head &&
              exec uvicorn app.main:app --host 0.0.0.0 --port 8000
@@ -23,6 +27,7 @@ services:
       - ./backend/alembic:/app/alembic
 
   worker:
+    image: haricot:dev
     # No auto-reload: `docker compose restart worker` after changing worker code.
     volumes:
       - ./backend/app:/app/app

@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from app.models import Setting
 
 KEY = "worker.heartbeat"
-ALIVE_WITHIN_S = 90
+INTERVAL_S = 300  # every 5 min: few writes on the Pi's SSD
+ALIVE_WITHIN_S = 3 * INTERVAL_S  # "alive" tolerates two missed beats
 
 
 def beat(session: Session) -> None:

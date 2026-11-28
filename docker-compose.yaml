@@ -22,6 +22,14 @@ services:
   db:
     image: postgres:16
     restart: unless-stopped
+    # Sized for the Pi 3 B+ (1 GB RAM, shared with the app): small caches, few connections.
+    command: >
+      postgres
+      -c shared_buffers=64MB
+      -c effective_cache_size=256MB
+      -c work_mem=4MB
+      -c maintenance_work_mem=32MB
+      -c max_connections=30
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-haricot}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
@@ -35,9 +43,10 @@ services:
       retries: 10
 
   app:
-    build: .
-    image: haricot:dev
-    pull_policy: build             # local image, never pulled from a registry
+    # Production uses the image the deploy script loaded (deploy/deploy-pi.ps1); it is never
+    # built or pulled here. The development PC builds it (docker-compose.dev.yaml).
+    image: haricot:latest
+    pull_policy: never
     restart: unless-stopped
     environment: *app-env
     # Apply migrations, then serve. --proxy-headers: requests arrive via cloudflared.
@@ -58,7 +67,7 @@ services:
       retries: 3
 
   worker:
-    image: haricot:dev     # built by the app service
+    image: haricot:latest   # same image as app
     pull_policy: never
     restart: unless-stopped
     environment: *app-env

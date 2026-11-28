@@ -22,7 +22,7 @@ def heartbeat_job() -> None:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     scheduler = BlockingScheduler(timezone="UTC")
-    scheduler.add_job(heartbeat_job, "interval", seconds=30, id="heartbeat")
+    scheduler.add_job(heartbeat_job, "interval", seconds=heartbeat.INTERVAL_S, id="heartbeat")
     heartbeat_job()  # beat once at startup so health shows the worker right away
 
     # Docker stops containers with SIGTERM; shut the scheduler down cleanly.

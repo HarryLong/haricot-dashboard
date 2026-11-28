@@ -57,7 +57,18 @@ Original checklist:
   - 1 GB swap file as headroom for the 1 GB of RAM
 - SSH hardened (keys only, no password login). No ports opened: the tunnel is outbound only.
 
-## 3. Production settings in the app (Claude, on the PC, before the move)
+## 3. Production settings in the app (Claude, on the PC, before the move) — done 2026-11-28
+
+Result: base `docker-compose.yaml` = production (image `haricot:latest`, `pull_policy: never`,
+never built on the Pi); building moved to `docker-compose.dev.yaml` (PC). Postgres tuned
+(`shared_buffers=64MB`, `effective_cache_size=256MB`, `work_mem=4MB`, `max_connections=30`),
+also on the PC. Worker heartbeat every 5 min, "alive" within 15 min. Deploy script
+`deploy/deploy-pi.ps1`: arm64 build on the PC (~4 min, partly emulated), `docker save | ssh
+docker load` (521 MB image), compose file to `~/haricot`, pre-deploy `pg_dump` into
+`~/haricot/backups` (last 5 kept), `up -d`, health check, image prune. First run loaded the
+image; nothing started until the Pi has its `.env` (step 5).
+
+Original checklist:
 
 - Production compose (no dev override): no mounted source, no auto-reload, no
   `ALLOW_LOCAL_WITHOUT_ACCESS`, no Postgres port.
