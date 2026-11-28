@@ -138,7 +138,9 @@ Order matters (GDH and the Access redirect trap, see architecture → Cloudflare
 **Way back** if anything goes wrong in steps 2–5: move the two addresses back to the PC tunnel
 (not deleted yet at that point) and keep the PC stack running; nothing is lost (GDH buffers 24 h).
 
-## 7. Backups (revised 2026-11-28: no second Proton account, manual off-site copy)
+## 7. Backups (revised 2026-11-28: no second Proton account, manual off-site copy) — done 2026-11-28 (7.1–7.4)
+
+Result: deployed; first backup on the Pi at 13:13 (~200 KB), `/api/health` → `backup.ok`.
 
 1. **(Claude)** Nightly job in the worker: `pg_dump -Fc` at 03:30 into `~/haricot/backups/daily`
    (14 kept) and `monthly` (12 kept); catch-up run when the worker starts after a missed night.
