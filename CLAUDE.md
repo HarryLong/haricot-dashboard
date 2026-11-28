@@ -48,9 +48,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   `docker compose run -d --name haricot-uitest --no-deps -e POSTGRES_DB=haricot_test -p 127.0.0.1:8001:8000 app`
   (then `docker rm -f haricot-uitest`); `haricot_test` is recreated by the next `uv run pytest`.
 - Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
-  data status and gaps.
-- Next: pi-setup-plan step 6.7 (user deletes tunnel `glucose-dev`) and step 7 (backups: age +
-  nightly dump + Proton Drive). Then milestone 6 (Strava) and 7 (fitness dashboard), developed on
+  data status and gaps, backup download.
+- Backups (`backend/app/backup.py`): worker `pg_dump -Fc` nightly 03:30 into `./backups/daily`
+  (14) and `monthly` (12), not encrypted; off-site = the user downloads on the Data page and puts
+  it in Proton Drive by hand (reminder after 30 days).
+- Next: pi-setup-plan step 6.7 (user deletes tunnel `glucose-dev`). Then milestone 6 (Strava) and 7 (fitness dashboard), developed on
   the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
 
 ## Layout and commands

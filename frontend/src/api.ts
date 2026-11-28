@@ -131,6 +131,19 @@ export interface DataSummary {
   gaps_7d: { from: number; to: number | null; minutes: number }[]
 }
 
+export interface BackupStatus {
+  latest: { file: string; ts: number; age_s: number; bytes: number } | null
+  daily_count: number
+  monthly_count: number
+  daily_keep: number
+  monthly_keep: number
+  stale_after_s: number
+  last_download: { ts: number; age_s: number; file: string | null } | null
+}
+
+/** Plain link target (browser download with the Access cookie), not fetched by script. */
+export const BACKUP_DOWNLOAD_URL = '/api/backups/latest'
+
 export interface UserSettings {
   infusion_set_interval_days: number
 }
@@ -236,6 +249,7 @@ export const api = {
   uploadGlooko,
   importRuns: () => get<ImportRun[]>('/api/import/runs'),
   dataSummary: () => get<DataSummary>('/api/data/summary'),
+  backups: () => get<BackupStatus>('/api/backups'),
   settings: () => get<UserSettings>('/api/settings'),
   saveSettings: (update: Partial<UserSettings>) =>
     request<UserSettings>('PUT', '/api/settings', {}, update),

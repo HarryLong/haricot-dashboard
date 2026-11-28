@@ -1,4 +1,4 @@
-"""Data page API: Glooko upload, import history, data status.
+"""Data page API: Glooko upload, import history, data status, backup download.
 
 The upload takes the raw zip as the request body with Content-Type application/zip. That is
 not a "simple" content type, so a page on another site cannot send it cross-origin without a
@@ -9,9 +9,11 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app import backup
 from app.api_common import epoch_ms, private_router
 from app.db import get_session
 from app.glooko import GlookoFormatError, import_glooko_zip
@@ -77,6 +79,21 @@ def list_runs(
 ) -> list[dict[str, Any]]:
     runs = session.scalars(select(ImportRun).order_by(ImportRun.started_at.desc()).limit(limit))
     return [_run_out(r) for r in runs]
+
+
+@router.get("/backups")
+def backup_status(session: SessionDep) -> dict[str, Any]:
+    return backup.status(session)
+
+
+@router.get("/backups/latest")
+def download_latest_backup(session: SessionDep) -> FileResponse:
+    """The newest nightly backup as a file download; remembers when it was last downloaded."""
+    path = backup.latest()
+    if path is None:
+        raise HTTPException(status_code=404, detail="no backup yet")
+    backup.mark_downloaded(session, path.name)
+    return FileResponse(path, media_type="application/octet-stream", filename=path.name)
 
 
 @router.get("/data/summary")

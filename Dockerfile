@@ -23,6 +23,16 @@ ENV UV_COMPILE_BYTECODE=1 \
 
 WORKDIR /app
 
+# pg_dump for the nightly backup (app/backup.py), same major version as the server
+# (postgres:16), from the PostgreSQL apt repository (Debian's own is a different version).
+ADD --chmod=644 https://www.postgresql.org/media/keys/ACCC4CF8.asc /usr/share/keyrings/pgdg.asc
+RUN . /etc/os-release \
+ && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] http://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" \
+    > /etc/apt/sources.list.d/pgdg.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends postgresql-client-16 \
+ && rm -rf /var/lib/apt/lists/*
+
 # Dependencies first, so code changes don't reinstall them.
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project

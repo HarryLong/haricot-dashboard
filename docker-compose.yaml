@@ -56,6 +56,8 @@ services:
              --proxy-headers --forwarded-allow-ips='*'"
     ports:
       - "127.0.0.1:8000:8000"   # local access / Vite dev proxy; public access is via the tunnel
+    volumes:
+      - ./backups:/backups:ro   # offers the newest nightly backup for download (Data page)
     depends_on:
       db:
         condition: service_healthy
@@ -72,6 +74,10 @@ services:
     restart: unless-stopped
     environment: *app-env
     command: ["python", "-m", "app.worker"]
+    volumes:
+      # Nightly pg_dump (app/backup.py) into daily/ and monthly/. On the Pi: ~/haricot/backups
+      # on the SSD (the deploy script's pre-deploy dumps sit next to them).
+      - ./backups:/backups
     depends_on:
       app:
         condition: service_healthy   # app has run the migrations by then

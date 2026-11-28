@@ -14,8 +14,7 @@ phone). Steps marked **(Claude)** are scripts and configuration I prepare and ru
   ports only); plug it straight into the Pi, no hub
 - Network cable to the router (more reliable than the Pi 3's Wi-Fi)
 - On the PC: [Raspberry Pi Imager](https://www.raspberrypi.com/software/)
-- For off-site backups (step 7, can follow a few days later): a dedicated Proton account
-  with 2FA, logged in once in a browser
+- For off-site backups (step 7): your Proton Drive (backups are copied there by hand)
 
 ## 1. Install the OS directly on the SSD (you, ~15 min)
 
@@ -139,20 +138,21 @@ Order matters (GDH and the Access redirect trap, see architecture → Cloudflare
 **Way back** if anything goes wrong in steps 2–5: move the two addresses back to the PC tunnel
 (not deleted yet at that point) and keep the PC stack running; nothing is lost (GDH buffers 24 h).
 
-## 7. Backups (Claude + you, ~30 min, can follow a few days later)
+## 7. Backups (revised 2026-11-28: no second Proton account, manual off-site copy)
 
-1. **(Claude)** Generate an `age` key pair together; the **private key goes into your
-   password manager**, only the public key goes on the Pi (the Pi can write backups but not
-   read them).
-2. **(Claude)** Nightly job in the worker: `pg_dump -Fc` → encrypted with `age` → kept on the
-   SSD (14 daily + 12 monthly).
-3. **(you)** Dedicated Proton account with 2FA, logged in once in a browser; give me the login
-   details for rclone on the Pi (stored only in the Pi's config).
-4. **(Claude)** rclone `protondrive` remote; nightly upload of the encrypted dump, same
-   retention; `/api/health` and the Data page show the age of the last local and off-site
-   backup.
-5. **(together)** Test a restore once: download a backup, decrypt with the private key,
-   restore into a scratch database, compare counts.
+1. **(Claude)** Nightly job in the worker: `pg_dump -Fc` at 03:30 into `~/haricot/backups/daily`
+   (14 kept) and `monthly` (12 kept); catch-up run when the worker starts after a missed night.
+   No `age` encryption (see architecture → Backups).
+2. **(Claude)** Data page: "Download latest backup", last download, reminder after 30 days,
+   warning when the nightly backup is stale; `/api/health` reports the backup age.
+3. **(together)** Restore test: done on the PC 2026-11-28 (scratch database, identical counts).
+4. **(Claude)** Deploy to the Pi; check the first backup was written.
+5. **(you)** Download the latest backup on the Data page and put it in Proton Drive; repeat when
+   the Data page reminds you (every ~30 days).
+
+Restoring production from a backup: copy the file to the Pi, stop `app` and `worker`, then
+`docker compose exec -T db sh -c 'pg_restore --clean --if-exists --no-owner -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < haricot-YYYY-MM-DD.dump`,
+start them again.
 
 ## 8. Day-to-day afterwards
 

@@ -344,15 +344,14 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 
 **Secrets** (in `.env`, never committed; see `.env.example`): `TUNNEL_TOKEN`, `NS_API_SECRET`, `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_VERIFY_TOKEN`, `POSTGRES_PASSWORD`, `APP_ENCRYPTION_KEY` (for stored Strava tokens).
 
-**Backups** (decided 2026-11-22; implemented in milestone 8)
+**Backups** (revised 2026-11-28: manual off-site copy instead of rclone; implemented in milestone 8)
 
-- Nightly `pg_dump -Fc`, encrypted with `age` to a public key; the private key is kept off the Pi (password manager), so the Pi can write backups but not read them.
-- Local copies on the Pi's disk: keep 14 daily + 12 monthly.
-- Off-site: upload to **Proton Drive** via rclone's `protondrive` backend, into a **dedicated free Proton account** used only for backups. Same retention.
-- Caveats: the rclone backend is beta and unofficial (Proton publishes no API) and may break when Proton changes its protocol. Unattended use needs the account password and TOTP secret stored on the Pi (obscured, not encrypted), hence the dedicated account. That account must log in once in a browser first so its keys exist.
-- The remote is an rclone remote name in config, so switching providers needs no code change.
-- `/api/health` reports the age of the last successful local dump and off-site upload.
-- Test a restore once (download, `age -d`, `pg_restore` into a scratch database).
+- Nightly at 03:30 local the worker runs `pg_dump -Fc` (`backend/app/backup.py`; `postgresql-client-16` from the PostgreSQL apt repository, matching the server) into `backups/daily/haricot-YYYY-MM-DD.dump`; the first of each month is also kept in `backups/monthly/`. Retention 14 daily + 12 monthly. If the newest backup is older than 26 h when the worker starts (machine was off), it runs one right away. Written to a `.tmp` file and renamed, so a failed dump never replaces a good one.
+- Location: `./backups` next to the compose file, mounted into the worker (read-write) and the app (read-only); on the Pi `~/haricot/backups` on the SSD, next to the deploy script's pre-deploy dumps.
+- Off-site: **manual**. The Data page has "Download latest backup" (`GET /api/backups/latest`, behind Access) and reminds after 30 days without a download; the user puts the file in Proton Drive (end-to-end encrypted). Rejected: rclone `protondrive` (unofficial backend, would need the account password and TOTP secret on the Pi, so a separate paid Proton account); PC pulling into the Proton Drive app's folder (more moving parts than needed for a ~200 KB file).
+- Not encrypted with `age`: on the Pi the files sit next to the database they copy, and the off-site copy is in an end-to-end encrypted drive; no key that could be lost along with every backup.
+- `/api/health` reports `backup.age_s` / `backup.ok`; the Data page shows the latest backup, how many are kept, the last download, and a warning when the nightly backup is stale.
+- Restore (tested 2026-11-28, identical row counts): `createdb` a scratch database, `pg_restore --no-owner -d <db> haricot-YYYY-MM-DD.dump`; to replace production: stop app and worker, `pg_restore --clean --if-exists --no-owner -d haricot`, start again.
 
 **Migrations:** Alembic, run automatically on `app` start (`alembic upgrade head` before uvicorn).
 
@@ -371,7 +370,7 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 | Cloudflare Access misconfigured for `/api/v1/entries` | GDH follows the redirect to the login page, sees 200, silently drops readings | Re-test the endpoint after every Access change; recover by toggling GDH's URL (re-sends 24 h) or a Glooko import |
 | Strava changes API terms or pricing again | Fitness dashboard stops syncing | Store raw activity + streams locally; FIT files from Strava bulk export as fallback source |
 | Glooko export format changes | Import fails | Header-based parsing, clear error per file, `import_run` log |
-| SD card / disk failure on the Pi | Data loss | DB on SSD; off-device nightly backups |
+| SD card / disk failure on the Pi | Data loss | DB on SSD; nightly backups on the SSD; off-site copy downloaded to Proton Drive (Data page reminds after 30 days) |
 | Health data exposed publicly | Privacy | Cloudflare Access on everything except the two secret-protected endpoints |
 
 **Open questions**
@@ -382,7 +381,7 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 - [x] Frontend stack: decided (Vue 3, ECharts; PrimeVue dropped for licensing).
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
-- [x] Off-Pi backup destination: Proton Drive via rclone, dedicated account, age-encrypted (see Deployment → Backups).
+- [x] Off-Pi backup destination: Proton Drive, copied manually from the Data page's download (revised 2026-11-28; see Deployment → Backups).
 - [ ] Pi storage: a small USB SSD (120–256 GB, e.g. portable USB SSD or SATA SSD in an enclosure) is recommended; capacity needs are < 10 GB for the first years. Not suitable for the database: the 10-year-old HDD (age, power draw) and budget USB sticks such as the Hama stick on hand (no wear levelling for constant small writes; fail like SD cards). The Hama stick is fine as a test drive during Pi setup or as a nightly extra backup copy. Whatever the medium, milestone 8 reduces writes: worker heartbeat every 5 min, capped container logs, journald in RAM, `noatime`.
 
 **Milestones**

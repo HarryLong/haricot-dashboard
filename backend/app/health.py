@@ -1,4 +1,5 @@
-"""GET /api/health: database reachable, last reading age, last Strava sync, worker alive.
+"""GET /api/health: database reachable, last reading age, last Strava sync, worker alive,
+age of the newest backup.
 
 Returns 503 only when the database is unreachable (Docker uses this as the app's
 healthcheck). A dead worker or stale data is reported in the body, still with 200.
@@ -12,7 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app import heartbeat
+from app import backup, heartbeat
 from app.db import get_session
 from app.models import Activity, GlucoseReading
 
@@ -36,6 +37,7 @@ def health(response: Response, session: Annotated[Session, Depends(get_session)]
     last_sync = session.scalar(select(func.max(Activity.fetched_at)))
     last_beat = heartbeat.last_beat(session)
     beat_age = _age_s(last_beat, now)
+    backup_age = backup.latest_age_s(now)
 
     return {
         "status": "ok",
@@ -46,5 +48,9 @@ def health(response: Response, session: Annotated[Session, Depends(get_session)]
             "alive": beat_age is not None and beat_age <= heartbeat.ALIVE_WITHIN_S,
             "last_heartbeat": last_beat,
             "age_s": beat_age,
+        },
+        "backup": {
+            "age_s": backup_age,
+            "ok": backup_age is not None and backup_age <= backup.STALE_AFTER_S,
         },
     }

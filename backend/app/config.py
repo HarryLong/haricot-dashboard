@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     fitness_base_url: str = ""
     app_timezone: str = "Europe/Zurich"
 
+    # Nightly backup (app/backup.py): folder mounted from the host, pg_dump of the server's
+    # major version (installed in the image from the PostgreSQL apt repository).
+    backup_dir: str = "/backups"
+    pg_dump_path: str = "/usr/lib/postgresql/16/bin/pg_dump"
+
     # Cloudflare Access token check on private endpoints (see app/auth.py).
     cf_access_team_domain: str = ""  # e.g. restless-silence-8d8d.cloudflareaccess.com
     # Application Audience (AUD) tag(s) of the Access application(s) protecting the app,
