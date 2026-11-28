@@ -12,13 +12,15 @@ are specific to that domain (pages, API routes like `/api/glucose`, tables like 
 **Read `docs/architecture.md` first.** It is the source of truth for decisions,
 data model, API, metrics, frontend pages and deployment. Update it when a decision changes.
 
-## Status (2026-11-22)
+## Status (2026-11-28)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
-- Only production is reachable from the internet (decided 2026-11-28): `cloudflared` runs only
-  with `COMPOSE_PROFILES=tunnel` (Pi). The development PC is local-only (`http://127.0.0.1:8000`);
-  its `.env` has a TEMPORARY `COMPOSE_PROFILES=tunnel` until the Pi takes over (pi-setup-plan step 6).
-- Public addresses (same app; currently PC tunnel `glucose-dev`, moving to `haricot-pi`):
+- **Production runs on the Pi since 2026-11-28** (milestone 8, diabetes side; pi-setup-plan
+  steps 1–6). Only production is reachable from the internet: `cloudflared` runs only with
+  `COMPOSE_PROFILES=tunnel` (Pi, tunnel `haricot-pi`). The development PC is local-only
+  (`http://127.0.0.1:8000`); its database is a development copy from the switch, no longer
+  receiving GDH uploads. Real data lives on the Pi.
+- Public addresses (same app, tunnel `haricot-pi`):
   `https://diabetes.haricot.dev` = diabetes side + GDH uploads; `https://fitness.haricot.dev` =
   fitness side + Strava callback/webhook (`FITNESS_BASE_URL`). The frontend chooses the side by
   hostname (`frontend/src/site.ts`). Was `glucose-dev.haricot.dev` until 2026-11-22.
@@ -47,9 +49,9 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   (then `docker rm -f haricot-uitest`); `haricot_test` is recreated by the next `uv run pytest`.
 - Data page (`/data`): Glooko upload in the browser (raw `application/zip` body), import history,
   data status and gaps.
-- Next: milestone 8 (diabetes side on the Pi) once the Intenso TX100 USB-C SSD arrives; follow
-  `docs/pi-setup-plan.md`. Then milestone 6 (Strava) and 7 (fitness dashboard), developed on the
-  PC and deployed to the Pi.
+- Next: pi-setup-plan step 6.7 (user deletes tunnel `glucose-dev`) and step 7 (backups: age +
+  nightly dump + Proton Drive). Then milestone 6 (Strava) and 7 (fitness dashboard), developed on
+  the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
 
 ## Layout and commands
 

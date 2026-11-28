@@ -306,7 +306,7 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | --- | --- | --- |
 | Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from the Intenso TX100 USB-C SSD; hostname `haricot-pi` |
 | Reachable at | **locally only**: `http://127.0.0.1:8000`, Vite dev server on `:5173` (no Access login; `ALLOW_LOCAL_WITHOUT_ACCESS`) | `diabetes.haricot.dev` (diabetes side, GDH uploads) and `fitness.haricot.dev` (fitness side, Strava callback and webhook), behind Cloudflare Access |
-| Tunnel | none after the switch (the PC tunnel `glucose-dev` serves the public addresses only until the Pi takes over, then it is removed) | `haricot-pi` (`COMPOSE_PROFILES=tunnel`) |
+| Tunnel | none (the PC tunnel `glucose-dev` served the public addresses until the switch to the Pi on 2026-11-28) | `haricot-pi` (`COMPOSE_PROFILES=tunnel`) |
 | GDH, Strava webhook | never (each has one target: production) | yes |
 | Data | its own database: test data, or a copy restored from a production backup when current data is needed | the live data |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |

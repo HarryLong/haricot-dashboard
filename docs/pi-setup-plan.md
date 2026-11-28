@@ -105,7 +105,15 @@ Original checklist:
   addresses yet, so the PC keeps serving everything.
 - Check: `/api/health` on the Pi answers, worker alive.
 
-## 6. Move the data and switch the addresses (together, ~20 min)
+## 6. Move the data and switch the addresses (together, ~20 min) — done 2026-11-28 (6.1–6.6)
+
+Result: database copied PC → Pi (identical row counts); both addresses on tunnel `haricot-pi`;
+login redirect on both hosts, `POST /api/v1/entries` → 401 from the Pi; GDH re-send filled the
+readings that reached the PC after the copy (Pi 27,630 vs PC 27,627, no gaps). The PC no longer
+runs `cloudflared` (temporary `COMPOSE_PROFILES=tunnel` removed) and is local-only. Pitfall seen:
+after moving the public hostnames, the **DNS CNAMEs still pointed to the old tunnel** (HTTP 530);
+fix in dash.cloudflare.com → haricot.dev → DNS → Records (target `<tunnel-id>.cfargotunnel.com`).
+Still open: 6.7 (delete tunnel `glucose-dev`).
 
 Order matters (GDH and the Access redirect trap, see architecture → Cloudflare Access):
 
