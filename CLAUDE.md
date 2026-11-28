@@ -15,7 +15,10 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 ## Status (2026-11-22)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
-- Public addresses (same app, same tunnel `haricot-dev` (created as `glucose-dev`) → `http://app:8000`; later pointed at the Pi):
+- Only production is reachable from the internet (decided 2026-11-28): `cloudflared` runs only
+  with `COMPOSE_PROFILES=tunnel` (Pi). The development PC is local-only (`http://127.0.0.1:8000`);
+  its `.env` has a TEMPORARY `COMPOSE_PROFILES=tunnel` until the Pi takes over (pi-setup-plan step 6).
+- Public addresses (same app; currently PC tunnel `glucose-dev`, moving to `haricot-pi`):
   `https://diabetes.haricot.dev` = diabetes side + GDH uploads; `https://fitness.haricot.dev` =
   fitness side + Strava callback/webhook (`FITNESS_BASE_URL`). The frontend chooses the side by
   hostname (`frontend/src/site.ts`). Was `glucose-dev.haricot.dev` until 2026-11-22.

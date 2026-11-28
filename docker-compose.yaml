@@ -67,12 +67,15 @@ services:
       app:
         condition: service_healthy   # app has run the migrations by then
 
+  # Public access through Cloudflare. Only production (the Pi) runs it: enable with
+  # COMPOSE_PROFILES=tunnel in .env. The development PC is reachable only locally.
   cloudflared:
     image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
     depends_on:
       app:
         condition: service_healthy

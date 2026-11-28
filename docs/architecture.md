@@ -297,16 +297,18 @@ One compose file runs unchanged on the Windows PC (prototype) and the Raspberry 
 | `cloudflared` | `cloudflare/cloudflared` | Outbound tunnel; routes the public hostname to `http://app:8000` |
 | `app` | our image (Python 3.12 + built frontend) | FastAPI on port 8000: API, webhooks, static frontend |
 | `worker` | same image, different command | Strava fetch/backfill, imports, nightly jobs |
-| `db` | `postgres:16` | Data on a named volume (Pi: on the external HDD, not an SD card) |
+| `db` | `postgres:16` | Data on a named volume (Pi: on the external USB SSD, not an SD card) |
+| `cloudflared` | `cloudflare/cloudflared` | compose profile `tunnel`: runs only where `.env` has `COMPOSE_PROFILES=tunnel`, i.e. production |
 
-**Environments**
+**Environments** (decided 2026-11-28: only production is reachable from the internet)
 
-| | Prototype | Production |
+| | Development | Production |
 | --- | --- | --- |
-| Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from an external HDD |
-| Hostnames | `diabetes.haricot.dev` (diabetes side, GDH uploads) and `fitness.haricot.dev` (fitness side, Strava OAuth callback and webhook); both route to the same `app` (was `glucose-dev.haricot.dev` until 2026-11-22) | the same two hostnames: at the move, their routes are switched to the Pi's tunnel, so GDH, Strava, bookmarks and the Access setup don't change |
-| Tunnel | `haricot-dev` (created as `glucose-dev`; rename in Cloudflare) | separate tunnel `haricot-pi` |
-| Pi hostname | – | `haricot-pi` |
+| Machine | Windows PC, Docker Desktop | Raspberry Pi 3 Model B+ (1 GB RAM), 64-bit Raspberry Pi OS Lite, booting from the Intenso TX100 USB-C SSD; hostname `haricot-pi` |
+| Reachable at | **locally only**: `http://127.0.0.1:8000`, Vite dev server on `:5173` (no Access login; `ALLOW_LOCAL_WITHOUT_ACCESS`) | `diabetes.haricot.dev` (diabetes side, GDH uploads) and `fitness.haricot.dev` (fitness side, Strava callback and webhook), behind Cloudflare Access |
+| Tunnel | none after the switch (the PC tunnel `glucose-dev` serves the public addresses only until the Pi takes over, then it is removed) | `haricot-pi` (`COMPOSE_PROFILES=tunnel`) |
+| GDH, Strava webhook | never (each has one target: production) | yes |
+| Data | its own database: test data, or a copy restored from a production backup when current data is needed | the live data |
 | Images | built locally | built multi-arch (`docker buildx`, amd64 + arm64) |
 
 **Raspberry Pi 3 B+ notes** (decided 2026-11-22)

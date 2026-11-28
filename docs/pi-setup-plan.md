@@ -69,8 +69,8 @@ the boot files; we set that up together.
 ## 5. First start on the Pi (Claude, ~15 min)
 
 - Copy the project's compose file and `.env` to the Pi; in the Pi's `.env`: the new
-  `TUNNEL_TOKEN`, no `COMPOSE_FILE` line. `CF_ACCESS_AUD`, `NS_API_SECRET` etc. stay the same
-  (the addresses and Access applications don't change).
+  `TUNNEL_TOKEN`, `COMPOSE_PROFILES=tunnel`, no `COMPOSE_FILE` line. `CF_ACCESS_AUD`,
+  `NS_API_SECRET` etc. stay the same (the addresses and Access applications don't change).
 - Load the image, start `db`, `app`, `worker`, `cloudflared`. The tunnel connects but has no
   addresses yet, so the PC keeps serving everything.
 - Check: `/api/health` on the Pi answers, worker alive.
@@ -92,11 +92,14 @@ Order matters (GDH and the Access redirect trap, see architecture → Cloudflare
    `https://diabetes.haricot.dev`, save. (Duplicates are ignored.)
 5. **(Claude)** Confirm the re-send and the next regular upload arrived on the Pi; log in to the
    dashboard and compare a few numbers with the PC.
-6. **(Claude)** Stop the stack on the PC (`docker compose down`); keep its database volume
-   for a few weeks as a fallback. The PC stays the development machine, with its own copy.
+6. **(Claude)** On the PC: remove the temporary `COMPOSE_PROFILES=tunnel` from `.env` and stop
+   its `cloudflared`; from now on the PC is reachable only locally (`http://127.0.0.1:8000`).
+   Its database stays as the development copy (and fallback for a few weeks).
+7. **(you)** In Cloudflare, delete the now-empty PC tunnel (`glucose-dev`); only `haricot-pi`
+   remains.
 
-**Way back** if anything goes wrong in steps 2–5: move the two addresses back to tunnel
-`haricot-dev` and start the PC stack again; nothing is lost (GDH buffers 24 h).
+**Way back** if anything goes wrong in steps 2–5: move the two addresses back to the PC tunnel
+(not deleted yet at that point) and keep the PC stack running; nothing is lost (GDH buffers 24 h).
 
 ## 7. Backups (Claude + you, ~30 min, can follow a few days later)
 
