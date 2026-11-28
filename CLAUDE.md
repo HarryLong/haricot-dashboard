@@ -52,7 +52,7 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Backups (`backend/app/backup.py`): worker `pg_dump -Fc` nightly 03:30 into `./backups/daily`
   (14) and `monthly` (12), not encrypted; off-site = the user downloads on the Data page and puts
   it in Proton Drive by hand (reminder after 30 days).
-- Next: pi-setup-plan step 6.7 (user deletes tunnel `glucose-dev`). Then milestone 6 (Strava) and 7 (fitness dashboard), developed on
+- Next: milestone 6 (Strava) and 7 (fitness dashboard), developed on
   the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
 
 ## Layout and commands
