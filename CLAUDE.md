@@ -12,7 +12,7 @@ are specific to that domain (pages, API routes like `/api/glucose`, tables like 
 **Read `docs/architecture.md` first.** It is the source of truth for decisions,
 data model, API, metrics, frontend pages and deployment. Update it when a decision changes.
 
-## Status (2026-11-28)
+## Status (2026-11-29)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
 - **Production runs on the Pi since 2026-11-28** (milestone 8, diabetes side; pi-setup-plan
@@ -55,10 +55,13 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Backups (`backend/app/backup.py`): worker `pg_dump -Fc` nightly 03:30 into `./backups/daily`
   (14) and `monthly` (12), not encrypted; off-site = the user downloads on the Data page and puts
   it in Proton Drive by hand (reminder after 30 days).
-- Next (user's choice 2026-11-28): milestone 9, the MCP server first (read-only analysis tools
-  on the diabetes data; see architecture → "AI access (MCP)"; open question: OAuth in-app vs a
-  Cloudflare feature in front). After that milestone 6 (Strava) and 7 (fitness dashboard), developed on
-  the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
+- Milestone 9 (MCP server) built 2026-11-29, not yet deployed: `/mcp` in the app
+  (`backend/app/mcp_server.py`, `mcp` SDK 2.x, stateless JSON), 11 read-only tools; dashboard
+  statistics ported to `backend/app/stats.py` (mirror of `frontend/src/stats.ts`, keep in sync).
+  Auth = Cloudflare Access **Managed OAuth** on a separate Access app for `diabetes.haricot.dev/mcp`
+  (no OAuth code in the app; `require_access` checks the JWT; its AUD goes into `CF_ACCESS_AUD`).
+  Next: deploy, create that Access app, connect claude.ai / Claude Code. Then milestone 6 (Strava)
+  and 7 (fitness dashboard), developed on the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
 
 ## Layout and commands
 
@@ -123,8 +126,8 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Strava data obtained through the Strava API is shown only to me and must not be fed to AI models
   (Strava API terms): never expose it through our MCP server (milestone 9). For AI on rides the
   agent uses Strava's official MCP server (allowed for subscribers' own data) next to ours.
-- AI access = remote MCP server on the Pi (`/mcp` in the app, own OAuth, Access bypass, 401 not
-  redirect, read-only tools). See `docs/architecture.md` → "AI access (MCP)".
+- AI access = remote MCP server on the Pi (`/mcp` in the app, behind Access with Managed OAuth,
+  never a redirect to non-browser clients, read-only tools). See `docs/architecture.md` → "AI access (MCP)".
 - Never commit `.env`; keep `.env.example` up to date.
 
 ## Reference material

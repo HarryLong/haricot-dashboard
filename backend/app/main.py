@@ -2,12 +2,15 @@
 
 import logging
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.routing import Route
 
 from app import (
     data_api,
@@ -15,6 +18,7 @@ from app import (
     health,
     infusion_api,
     insulin_api,
+    mcp_server,
     nightscout,
     notes_api,
     user_settings,
@@ -23,7 +27,14 @@ from app.auth import require_access
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
-app = FastAPI(title="Haricot", docs_url=None, redoc_url=None, openapi_url=None)
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with mcp_server.lifespan():
+        yield
+
+
+app = FastAPI(title="Haricot", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 # Public (own secrets / healthcheck)
@@ -36,6 +47,8 @@ app.include_router(infusion_api.router)
 app.include_router(notes_api.router)
 app.include_router(data_api.router)
 app.include_router(user_settings.router)
+# MCP server for AI agents (Access JWT checked inside; Access Managed OAuth in front).
+app.router.routes.append(Route("/mcp", mcp_server.Endpoint(), methods=["GET", "POST", "DELETE"]))
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
@@ -85,7 +98,7 @@ if (FRONTEND_DIST / "index.html").is_file():
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str) -> FileResponse:
-        if path.startswith(("api/", "strava/")):
+        if path.startswith(("api/", "strava/", "mcp")):
             raise HTTPException(status_code=404)
         file = (FRONTEND_DIST / path).resolve()
         if path and file.is_file() and FRONTEND_DIST.resolve() in file.parents:

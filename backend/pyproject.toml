@@ -7,6 +7,7 @@ dependencies = [
     "alembic>=1.20.1",
     "apscheduler>=3.11,<4",
     "fastapi>=0.165.0",
+    "mcp>=2.3.0,<3",
     "psycopg[binary]>=3.3.9",
     "pydantic-settings>=2.16.3",
     "pyjwt[crypto]>=2.15.1",
@@ -34,3 +35,8 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.ruff.lint.isort]
 known-third-party = ["alembic"]  # not our alembic/ migrations folder
+
+[tool.uv]
+# Supply-chain cooldown: these transitive deps of mcp had releases younger than 2 weeks
+# when it was added (2026-11-29). Drop entries once newer versions are old enough.
+exclude-newer-package = { httpx2 = "2026-11-15T23:00:00Z", httpcore2 = "2026-11-15T23:00:00Z", python-multipart = "2026-11-15T23:00:00Z", sse-starlette = "2026-11-15T23:00:00Z" }

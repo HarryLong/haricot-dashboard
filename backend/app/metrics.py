@@ -40,8 +40,11 @@ def _risk(mgdl: int) -> float:
     return 1.509 * (math.log(mgdl) ** 1.084 - 5.381)
 
 
-def count_episodes(readings: Readings, below: int | None = None, above: int | None = None) -> int:
-    """Runs of consecutive readings beyond a threshold lasting at least 15 min.
+def episodes(
+    readings: Readings, below: int | None = None, above: int | None = None
+) -> list[tuple[datetime, datetime, int]]:
+    """Runs of consecutive readings beyond a threshold lasting at least 15 min, as
+    (first reading, last reading, most extreme mg/dL).
 
     A run breaks when a reading is back in range or when there is a gap over 15 min.
     Duration = last - first reading + 5 min (the last reading's own interval).
@@ -50,20 +53,26 @@ def count_episodes(readings: Readings, below: int | None = None, above: int | No
     def beyond(mgdl: int) -> bool:
         return (below is not None and mgdl < below) or (above is not None and mgdl > above)
 
-    episodes = 0
-    run_start: datetime | None = None
-    prev_ts: datetime | None = None
+    found: list[tuple[datetime, datetime, int]] = []
+    run: list[tuple[datetime, int]] = []
+
+    def close() -> None:
+        if run and run[-1][0] - run[0][0] + NOMINAL >= EPISODE_MIN:
+            values = [g for _, g in run]
+            found.append((run[0][0], run[-1][0], min(values) if below is not None else max(values)))
+        run.clear()
+
     for ts, mgdl in readings:
-        if run_start is not None and (not beyond(mgdl) or ts - prev_ts > MAX_GAP):
-            if prev_ts - run_start + NOMINAL >= EPISODE_MIN:
-                episodes += 1
-            run_start = None
-        if beyond(mgdl) and run_start is None:
-            run_start = ts
-        prev_ts = ts
-    if run_start is not None and prev_ts - run_start + NOMINAL >= EPISODE_MIN:
-        episodes += 1
-    return episodes
+        if run and (not beyond(mgdl) or ts - run[-1][0] > MAX_GAP):
+            close()
+        if beyond(mgdl):
+            run.append((ts, mgdl))
+    close()
+    return found
+
+
+def count_episodes(readings: Readings, below: int | None = None, above: int | None = None) -> int:
+    return len(episodes(readings, below=below, above=above))
 
 
 def compute(readings: Readings, start: datetime, end: datetime) -> dict:

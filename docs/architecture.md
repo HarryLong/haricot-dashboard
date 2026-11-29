@@ -14,7 +14,7 @@ A self-hosted web app that stores my CGM history, shows live glucose metrics ove
 - Fitness dashboard: every Strava activity with its streams plotted and glucose overlaid, plus year-to-date totals and year-over-year comparison.
 - Optional Glooko upload for insulin, carbs and historical glucose.
 
-**Out of scope for v1:** MCP server (planned as milestone 9), notifications/alarms, multi-user support.
+**Out of scope for v1:** MCP server (milestone 9, built after v1), notifications/alarms, multi-user support.
 
 **Decisions so far**
 
@@ -169,6 +169,7 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 | POST / PATCH / DELETE | `/api/notes`, `/api/notes/{id}` | Add `{ts?, text}` (default now), edit `{ts?, text?}`, delete. Text trimmed, 1–500 chars; future times refused |
 | GET / PUT | `/api/settings` | User settings; currently `infusion_set_interval_days` (1–14, half days; default 3), stored in `setting` as `infusion_set.interval_days` |
 | GET | `/api/health` | DB reachable, last reading age, last Strava sync, worker alive (heartbeat < 90 s). `503` only if the DB is unreachable (it is the app's Docker healthcheck) |
+| GET / POST | `/mcp` | MCP server for AI agents (Streamable HTTP, stateless JSON). Behind its own Access app with Managed OAuth; see "AI access (MCP)" |
 
 **Worker jobs**
 
@@ -260,27 +261,33 @@ Decided 2026-11-22; milestone 9. Instead of building an AI agent into the app, t
 
 **Where it runs:** on the Pi, inside the existing `app` container, as a Streamable HTTP MCP endpoint at `/mcp` on the public hostname (no separate service). A local stdio server on the PC was considered and rejected: it only works from that PC.
 
-**Authentication (the main design work):**
+**Authentication (decided 2026-11-29): Cloudflare Access Managed OAuth.** Access itself is the OAuth authorization server for MCP clients (RFC 8414/9728 discovery, dynamic client registration, PKCE; open beta since 2026-04). The app holds no OAuth code:
 
-- Remote MCP clients authenticate with OAuth (MCP authorization spec), so `/mcp` cannot sit behind Cloudflare Access's interactive PIN login. It gets an Access **bypass** (like `/api/v1/entries`) and does its own authorization: OAuth issued only to the owner (login tied to `ALLOWED_EMAIL`), short-lived access tokens, revocable.
-- Unauthenticated requests answer **401**, never a redirect (lesson from GDH, see Cloudflare Access).
-- Rate limiting on `/mcp` and the OAuth endpoints; all tool calls logged (tool, arguments, duration, caller).
-- How to implement the OAuth side (in-app authorization server vs a Cloudflare feature in front) is decided when the milestone starts; check the current MCP authorization spec and client requirements then.
+- `/mcp` stays **behind Access** (no bypass), in its own self-hosted Access application for `diabetes.haricot.dev/mcp` with policy `Only me` and Managed OAuth on. The whole-host application is unchanged, so browsers keep the normal login.
+- To non-browser clients without a token, Access answers **401 with `WWW-Authenticate`** pointing to its OAuth metadata, never a redirect. The client registers itself, the owner logs in once with the One-time PIN in the browser, and the client then calls `/mcp` with an opaque Access token. Access turns it into the usual signed `Cf-Access-Jwt-Assertion` for the origin.
+- The app checks that JWT exactly like every private endpoint (`require_access` in `app/auth.py`: signature, AUD, `ALLOWED_EMAIL`), so the MCP app's AUD tag must be in `CF_ACCESS_AUD`. If the check fails, the answer is a 403, not a redirect.
+- Token lifetimes are set in the Access application: access token 15 min, grant session (refresh) 2 weeks. Revoke by revoking the user's sessions in Zero Trust or by turning Managed OAuth off.
+- Every tool call is logged in the app log (tool, arguments, outcome, duration), and each `/mcp` request is logged with the caller's email. There is no rate limiting in the app: only the owner gets through Access.
+- Fallback, if Managed OAuth stops working with a client: an in-app authorization server (the `mcp` SDK has the provider interface) with `/oauth/authorize` behind Access and the other OAuth endpoints bypassed. The tools would stay the same.
 
-**Data exposed:** read-only, mmol/L, compact results; same code paths as the dashboard so numbers match.
+**Implementation:** `backend/app/mcp_server.py`, official `mcp` Python SDK 2.x (`MCPServer`), Streamable HTTP, **stateless, plain JSON responses** (no sessions or SSE streams to hold on the Pi). It runs inside the FastAPI app: the session manager runs in the app's lifespan, and `/mcp` is a raw ASGI route registered before the SPA fallback. Sync tools run in threads and each opens its own DB session. The dashboard statistics are ported to Python in `backend/app/stats.py`, mirroring `frontend/src/stats.ts` tile by tile; keep the two in sync. `metrics.episodes()` feeds both the episode counts and `find_episodes`. The server's `instructions` tell the agent about the data sources, units, the insulin data lag and the Glooko caveats.
+
+**Data exposed:** read-only (all tools annotated `readOnlyHint`), glucose in mmol/L (1 decimal), times as Europe/Zurich ISO 8601 with offset, compact column/row tables. Inputs take ISO dates (`2026-11-01` = local midnight) or datetimes (naive = local time) and `now`. Windows are half-open, and each tool has a default window and a maximum. The tools reuse the dashboard's functions so numbers match.
 
 | Tool | Returns |
 | --- | --- |
-| `get_current` | Latest glucose, trend, age; infusion set status |
-| `get_statistics(from, to)` | The dashboard statistics tiles (glucose, insulin, infusion sets) |
-| `compare_periods(a_from, a_to, b_from, b_to)` | A, B and Δ per statistic, with better/worse |
-| `get_glucose(from, to)` | Readings (bucketed automatically for long ranges) |
-| `get_daily_pattern(from, to)` | AGP percentiles per 15 min |
-| `get_insulin(from, to)` | Boluses with carbs, basal segments, daily totals |
-| `find_episodes(kind, from, to)` | Lows/highs with context: boluses/carbs, notes, set age, pump alarms before each |
-| `get_window_context(from, to)` | Everything for one time window in a single call (glucose, boluses/carbs, basal, notes, set age, pump alarms) plus a summary (start/min/max/end glucose, steepest drop rate). Made for activity windows the agent gets from Strava's MCP (e.g. start − 1 h to end + 6 h) |
-| `list_notes(from, to)`, `list_set_changes(from, to)` | Manual entries |
-| `query_sql(sql)` (optional) | Ad-hoc read-only SQL through a dedicated Postgres role: `SELECT` on glucose/insulin/notes/set-change tables only, `statement_timeout`, row cap |
+| `get_current()` | Now, latest glucose (trend, 5-min change, age), infusion set status, how far each source reaches (`insulin_data_until`: insulin comes from manual Glooko exports and lags) |
+| `get_statistics(start, end)` | All dashboard statistics (glucose, insulin, infusion sets) with unit, target, `meets_target`, better direction. Default 14 d, max 400 |
+| `compare_periods(a_start, a_end, b_start, b_end)` | A, B, Δ = A − B (percentage points for %) and verdict better / worse / no change |
+| `get_daily_summary(start, end)` | One row per local day: TIR/below/above, mean, CV, episodes, coverage, Glooko daily insulin, carbs, consistent flag. Default 14 d, max 120 |
+| `get_glucose(start, end, resolution_minutes)` | Raw readings `[time, mmol, trend]` or local-midnight-aligned buckets `[start, mean, min, max]`. Automatic resolution targets about 600 points, cap 3,000. Default 24 h |
+| `get_daily_pattern(start, end)` | AGP percentiles 5/25/50/75/95 per 15 min of the local day |
+| `get_insulin(start, end, include_basal)` | Boluses with carbs, daily totals with consistent flag, pump alarms. Basal as merged runs of equal rate, by default only for windows ≤ 3 days (CamAPS changes the rate about every 10 min) |
+| `find_episodes(kind, start, end, limit)` | `low` < 3.9, `very_low` < 3.0, `high` > 13.9, `above_range` > 10.0, each ≥ 15 min. Per episode: duration, nadir/peak, glucose 1 h before, boluses/carbs 4 h before, notes −3 h…+1 h, set age, pump alarms 6 h before |
+| `get_window_context(start, end)` | Everything for ≤ 3 days in one call: summary (start/end/min/max/mean glucose, TIR, steepest 15-min drop in mmol/L per hour, bolus/carbs/basal totals, set age), every reading, boluses, basal runs, notes, set changes, pump alarms. Made for activity windows from Strava's MCP (start − 1 h to end + 6 h) |
+| `list_notes(start, end)`, `list_set_changes(start, end)` | Manual entries; no window = all. Set changes include days since the previous one and wear statistics |
+
+`query_sql` (ad-hoc read-only SQL through a dedicated Postgres role) is not built. Add it only if the tools above turn out to be too narrow.
 
 - **Never exposed:** Strava-API data (activities, streams), secrets/settings, the `setting`/`job` tables.
 - **Rides:** the agent gets activities from **Strava's official MCP server** (allowed for subscribers' own data with their own AI application) and asks ours for the matching glucose/insulin context, typically via `get_window_context`. Our server never relays Strava data.
@@ -371,13 +378,13 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 | Strava changes API terms or pricing again | Fitness dashboard stops syncing | Store raw activity + streams locally; FIT files from Strava bulk export as fallback source |
 | Glooko export format changes | Import fails | Header-based parsing, clear error per file, `import_run` log |
 | SD card / disk failure on the Pi | Data loss | DB on SSD; nightly backups on the SSD; off-site copy downloaded to Proton Drive (Data page reminds after 30 days) |
-| Health data exposed publicly | Privacy | Cloudflare Access on everything except the two secret-protected endpoints |
+| Health data exposed publicly | Privacy | Cloudflare Access on everything except the two secret-protected endpoints; `/mcp` behind Access too (Managed OAuth), JWT checked in the app |
 
 **Open questions**
 
 - [ ] Strava API access: Premium member, which should meet the subscription requirement; confirm when creating the API app.
 - [x] Rides for AI analysis: via Strava's official MCP server, combined by the agent with ours (2026-11-22). Check Strava's MCP operational requirements (auth, rate limits) when setting it up.
-- [ ] MCP OAuth implementation: in-app authorization server or a Cloudflare feature in front (decide at milestone 9 against the then-current MCP authorization spec).
+- [x] MCP OAuth implementation: Cloudflare Access Managed OAuth in front, no OAuth code in the app (2026-11-29; see "AI access (MCP)"). Still to confirm with real clients: a path-scoped Access app (`/mcp`) with Managed OAuth, claude.ai and Claude Code completing the flow.
 - [x] Frontend stack: decided (Vue 3, ECharts; PrimeVue dropped for licensing).
 - [x] Glucose dedup window between GDH and Glooko: ±2 min confirmed on real overlap (9 readings, GDH 21–24 s after Glooko, same values).
 - [x] Pi model and storage: Pi 3 Model B+ with an external HDD (see Deployment).
@@ -394,4 +401,4 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 6. Strava OAuth, webhook, backfill.
 7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
 8. Move the diabetes side to the Pi, with backups and arm64 images (moved forward before 6–7 on 2026-11-22, once the SSD arrives; step-by-step plan in `docs/pi-setup-plan.md`). Cloudflare Access is already done and stays as is: the hostnames only move to the Pi's tunnel.
-9. MCP server on the Pi (remote, OAuth, read-only tools; see "AI access (MCP)"). Replaces the earlier "AI analysis agent" idea.
+9. MCP server on the Pi (remote, OAuth, read-only tools; see "AI access (MCP)"). Replaces the earlier "AI analysis agent" idea. Server and tools built 2026-11-29 (`backend/app/mcp_server.py`); next: deploy, Access app with Managed OAuth, connect claude.ai / Claude Code.
