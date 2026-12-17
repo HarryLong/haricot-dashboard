@@ -71,15 +71,7 @@ watchEffect(() => {
   </div>
 
   <main class="page">
-    <section v-if="isFitnessSite" class="card coming">
-      <h2>Fitness dashboard</h2>
-      <p>
-        Coming soon: your Strava activities with glucose, insulin and notes overlaid, year-to-date
-        totals and comparisons with last year.
-      </p>
-      <p><a :href="otherSiteUrl()">Go to the diabetes dashboard</a></p>
-    </section>
-    <RouterView v-else />
+    <RouterView />
   </main>
 
   <SettingsDialog ref="settings" />
@@ -136,12 +128,6 @@ nav a.router-link-exact-active {
 .gear:focus-visible {
   outline: 2px solid var(--ink-2);
   outline-offset: 2px;
-}
-.coming p {
-  margin: 0 0 10px;
-}
-.coming a {
-  color: var(--ink);
 }
 .session {
   margin-bottom: 16px;

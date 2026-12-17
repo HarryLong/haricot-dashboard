@@ -4,8 +4,9 @@ import CalendarPage from './pages/CalendarPage.vue'
 import CheesesPage from './pages/CheesesPage.vue'
 import DataPage from './pages/DataPage.vue'
 import EntriesPage from './pages/EntriesPage.vue'
+import FitnessHomePage from './pages/FitnessHomePage.vue'
 import OverviewPage from './pages/OverviewPage.vue'
-import { isCheeseSite } from './site'
+import { isCheeseSite, isFitnessSite } from './site'
 
 const diabetesRoutes: RouteRecordRaw[] = [
   { path: '/', component: OverviewPage, meta: { title: 'Dashboard' } },
@@ -23,7 +24,12 @@ const cheeseRoutes: RouteRecordRaw[] = [
   { path: '/:rest(.*)*', redirect: '/' },
 ]
 
+const fitnessRoutes: RouteRecordRaw[] = [
+  { path: '/', component: FitnessHomePage, meta: { title: 'Fitness' } },
+  { path: '/:rest(.*)*', redirect: '/' },
+]
+
 export const router = createRouter({
   history: createWebHistory(),
-  routes: isCheeseSite ? cheeseRoutes : diabetesRoutes,
+  routes: isCheeseSite ? cheeseRoutes : isFitnessSite ? fitnessRoutes : diabetesRoutes,
 })

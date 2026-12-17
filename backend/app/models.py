@@ -221,7 +221,10 @@ class Cheese(Base):
 
 
 class Job(Base):
-    """Work queue for the worker (no Redis at this scale)."""
+    """Work queue for the worker (no Redis at this scale).
+
+    Higher `priority` runs first: a fresh activity from the webhook goes ahead of the
+    history backfill, which may take days under Strava's rate limits."""
 
     __tablename__ = "job"
     __table_args__ = (
@@ -233,6 +236,7 @@ class Job(Base):
     kind: Mapped[str] = mapped_column(Text)
     payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}")
     status: Mapped[str] = mapped_column(Text, server_default="queued")
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default="0")
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     run_after: Mapped[datetime] = mapped_column(TS, server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())

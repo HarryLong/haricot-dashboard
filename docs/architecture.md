@@ -77,7 +77,20 @@ GDH settings: Transfer → Nightscout → URL `https://diabetes.haricot.dev` (th
 - **Fetch:** worker calls `GET /activities/{id}` and `GET /activities/{id}/streams` (keys: time, distance, latlng, altitude, velocity_smooth, heartrate, cadence, watts, temp, moving, grade_smooth). Outbound, no tunnel needed.
 - **Backfill:** paged `GET /athlete/activities`, throttled under 200 requests / 15 min and 2,000 / day.
 - **Constraints:** Standard-tier API access requires a Strava subscription (since June 2026). API terms: data shown only to the athlete (fine), no use in AI models. This binds data **obtained through the Strava API**, so Strava-API data is never exposed through our MCP server. For AI analysis of rides, use **Strava's own MCP server**: its policy lets subscribers "access the Strava MCP in connection with their personal use of their own Strava data … and … bring their own AI Application to interact with their own data through the Strava MCP" (subject to the operational requirements on the Strava developer site). The agent connects to both MCP servers and combines them (see "AI access (MCP)"). Fallback if that ever changes: the user's own non-API exports (Strava bulk export, bike-computer FIT files).
-- Zwift rides arrive like any other activity, without GPS.
+- Zwift rides arrive like any other activity, without GPS. Every sport type is in scope (rides, runs, hikes, backcountry ski, …).
+
+**Implementation (milestone 6, built 2026-12-17):** `backend/app/strava.py` (client), `strava_sync.py` (jobs), `strava_api.py` (endpoints), `jobs.py` (queue).
+
+- **Tokens:** stored in `setting` `strava.auth`, encrypted with Fernet (key = SHA-256 of `APP_ENCRYPTION_KEY`), next to the athlete id/name and scope. Refreshed 5 min before expiry under a row lock, in their own DB session. The OAuth `state` is a timestamp signed (HMAC) with the same key, valid 15 min, so no server-side session is needed. The callback requires `activity:read_all` (without it private activities would be missing and the nightly check would drop them).
+- **Local development:** Strava accepts `localhost` redirects whatever the callback domain, so the PC's `.env` sets `FITNESS_BASE_URL=http://localhost:8000`; after the callback the app sends the browser on to `http://fitness.localhost:8000/`. The webhook only works on the public site.
+- **Queue and priorities:** webhook events queue `strava_fetch` at HIGH priority; backfill and nightly fetches at NORMAL. The worker runs the queue every 20 s.
+- **Rate limits:** read limits 100 / 15 min and 1,000 / day (overall 200 / 2,000), read from `X-ReadRateLimit-*` (fallback `X-RateLimit-*`) after every request and kept in `setting` `strava.rate`. NORMAL work stops at 80 % of a window, HIGH may use all of it; a 429 or a used-up window postpones the job to the next window (15-min windows start at :00/:15/:30/:45, the day at 00:00 UTC). About 400 activities a day can be backfilled (2 requests each).
+- **Backfill:** lists 200 activities per request and stores the summaries immediately (`raw.resource_state` = 2), so lists and totals are usable within minutes; then fetches each activity's detail + streams (`resource_state` = 3). Summaries never overwrite a detailed row. Started automatically on the first connection; "Import history again" only fetches what is not detailed yet.
+- **Nightly check (04:15):** lists the last 7 days; queues fetches for missing or changed activities (name, sport, distance) and deletes local activities no longer on Strava.
+- **Webhook events:** ignored unless `owner_id` is the connected athlete and `subscription_id` is ours (still answered 200); `delete` removes the activity at once; an athlete event with `authorized: false` forgets the tokens. The subscription is created after connecting (only when `FITNESS_BASE_URL` is https), or with "Set up" on the fitness page; one per Strava app, so an old address is replaced.
+- **Disconnect:** revokes at Strava, forgets the tokens and drops queued Strava jobs; stored activities stay.
+- `raw` leaves out `segment_efforts` (~100 kB per ride, unused).
+- **Development rule:** real Strava data never goes to an AI model, Claude Code included. Claude builds and tests the fitness side only with made-up activities (`tests/test_strava.py` fakes the Strava API; screenshots use the throwaway test instance) and never queries or screenshots the `activity`/`activity_stream` tables of the dev or production database.
 
 ### Glooko export (manual upload)
 
@@ -123,7 +136,7 @@ All timestamps are stored as UTC `timestamptz`; glucose is stored as integer mg/
 | `activity_stream` | `activity_id` | `time_s` int[], `distance_m`, `altitude_m`, `velocity_ms`, `heartrate`, `cadence`, `watts`, `grade_pct`, `temp_c` (arrays), `latlng` jsonb | One row per activity; arrays aligned by index. Absolute time = `start_ts + time_s` |
 | `import_run` | `id` | `kind` (glooko, strava_backfill), `started_at`, `finished_at`, `counts` jsonb, `error` | Audit trail for uploads and backfills |
 | `setting` | `key` | `value` jsonb, `updated_at` | Target range, Strava tokens (encrypted), worker heartbeat (`worker.heartbeat`), etc. |
-| `job` | `id` | `kind`, `payload` jsonb, `status` (queued, running, done, failed), `attempts`, `run_after`, `created_at`, `started_at`, `finished_at`, `error` | Work queue for the worker; indexed on (`status`, `run_after`) |
+| `job` | `id` | `kind`, `payload` jsonb, `status` (queued, running, done, failed), `priority` (higher first; added in `0005`), `attempts`, `run_after`, `created_at`, `started_at`, `finished_at`, `error` | Work queue for the worker (`backend/app/jobs.py`); indexed on (`status`, `run_after`). Retries with 2, 4, 8… min delays, `failed` after 5 attempts; done jobs pruned after 7 days |
 | `infusion_set_change` | `id` | `ts`, `note` text null, `created_at` | Recorded by hand (button or backdated form); indexed on `ts`. Added in migration `0002` |
 | `note` | `id` | `ts`, `text` (≤ 500 chars), `created_at` | Free-text notes ("something particular happened"); indexed on `ts`. Added in migration `0003` |
 | `cheese` | `id` | `year`, `day` (1–24), `name`, `grade_alex`, `grade_harry` (numeric 0–10 in half points, null = not graded), `comment`, `origin` (free text, e.g. `CH`), `created_at`, `updated_at` | Cheese advent calendar; unique on (`year`, `day`). Each year's calendar link is in `setting` under `cheese.calendar_urls` (`{"2025": "https://…"}`). Added in migration `0004` |
@@ -159,8 +172,11 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 | POST | `/api/import/glooko?filename=` | Upload a Glooko zip as the raw body with `Content-Type: application/zip` (or `application/x-zip-compressed`); anything else is 415, so cross-site forms can't trigger it (no CSRF). Max 50 MB. Returns the `import_run` (counts incl. file name); 422 with a message for unreadable files (the failed attempt is still logged). The CLI (`python -m app.glooko <zip or ->`) still works |
 | GET | `/api/import/runs?limit=` | Import history, newest first |
 | GET | `/api/data/summary` | Per source: count and first/last timestamp (GDH glucose, Glooko glucose, boluses, basal, pump alarms; daily totals by date); last reading age; glucose gaps > 30 min in the last 7 days (an ongoing gap has `to: null`) |
-| GET | `/strava/connect`, `/strava/callback` | OAuth flow |
-| POST | `/api/strava/backfill` | Start the history backfill |
+| GET | `/strava/connect`, `/strava/callback` | OAuth flow (behind Access) |
+| GET | `/api/strava/status` | Connection, webhook, activity counts and dates, backfill progress, queue, rate-limit pause (no activity data) |
+| POST | `/api/strava/backfill` | Start the history backfill (JSON body required, like all three actions) |
+| POST | `/api/strava/webhook` | Create the webhook subscription (public site only) |
+| POST | `/api/strava/disconnect` | Revoke access, forget tokens; activities stay |
 | GET | `/api/infusion-sets/status` | Last change, interval, due time, seconds until due (negative = overdue) |
 | GET | `/api/infusion-sets?from=&to=` | Changes in the window (all changes when both are omitted) with days since the previous change; stats (count, mean/median/min/max days, late = worn > interval + 1 h) |
 | PATCH | `/api/infusion-sets/{id}` | Edit `{ts?, note?}` (`""` clears the note); 409 if another change is within ±30 min of the new time; future times refused |
@@ -177,8 +193,9 @@ One FastAPI app serves the API and the built frontend; a worker process (same im
 
 **Worker jobs**
 
-- `fetch_activity(id)`: queued by the webhook; fetch activity + streams, upsert.
-- `strava_backfill`: page through history, throttled by Strava's rate-limit headers; resumable.
+- `strava_fetch {id}`: queued by the webhook (HIGH), backfill and nightly check; fetch activity + streams, upsert.
+- `strava_backfill {page, run_id}`: page through history, throttled by Strava's rate-limit headers; resumable (see "Strava").
+- `strava_reconcile`: queued nightly at 04:15 local.
 - `glooko_import(file)`: parse and upsert, run inline (90 days ≈ 37k rows in a few seconds), all-or-nothing in one transaction; every attempt is logged in `import_run` with counts or the error. Code: `backend/app/glooko.py`.
 - Nightly: Strava reconciliation (catch missed webhooks, last 7 days) and database backup.
 
@@ -253,7 +270,8 @@ The app has two dashboards plus a data page. The **glucose dashboard** holds all
 | Glucose dashboard | Entries (`/entries`; `/infusion-sets` redirects) | Managing what is entered by hand, no statistics. **Infusion sets**: status card with "Set changed now" (15 s Undo instead of a confirm dialog) and "Changed earlier…"; backdated entry form with note; full history with inline edit of time and note, and delete (second click confirms). **Notes**: add (any past time), full list with inline edit and two-click delete |
 | All pages | Reminder | Banner on pages without the status card when a change is due within 12 h (amber ●) or overdue (red ▲, with how long); browser tab title gets "▲ Set change overdue" while overdue. Set changes are also a switchable layer on the glucose chart |
 | All pages | Settings | Gear icon in the top bar opens a settings dialog (native `<dialog>`): theme (per device, applies immediately) and infusion set change interval (server-side) |
-| Data | Data (`/data`) | Built 2026-11-22. Glooko import (drag & drop or file picker, result table: in file / new / updated / skipped because GDH had it; on failure "nothing was changed"); data status per source with date ranges, last GDH reading, a hint when Glooko insulin data is ≥ 2 days old, glucose gaps > 30 min in the last 7 days; import history. Strava connect/backfill status to be added in milestone 6 |
+| Data | Data (`/data`) | Built 2026-11-22. Glooko import (drag & drop or file picker, result table: in file / new / updated / skipped because GDH had it; on failure "nothing was changed"); data status per source with date ranges, last GDH reading, a hint when Glooko insulin data is ≥ 2 days old, glucose gaps > 30 min in the last 7 days; import history. Strava status lives on the fitness side instead (its OAuth callback is there) |
+| Fitness dashboard | Start page (`/`) | Built 2026-12-17 (milestone 6): Strava card (Connect with Strava; account; webhook state with "Set up"; activity count and date range, last sync; history import progress, rate-limit pause, failed fetches; "Import history again"; two-click Disconnect) and a placeholder for the dashboard |
 
 Development: Vite dev server on the PC (`cd frontend; npm install; npm run dev`, needs Node LTS) proxies `/api` to FastAPI on `127.0.0.1:8000`, so the frontend hot-reloads while the backend runs in Docker. Without local Node, build in a container: `docker run --rm -v ${PWD}/frontend:/app -v haricot-fe-node-modules:/app/node_modules -w /app node:24-alpine npm run build`. The Docker image builds the frontend in its own Node stage and FastAPI serves it (SPA fallback to `index.html`).
 
@@ -420,7 +438,7 @@ The Strava OAuth callback (`fitness.haricot.dev/strava/callback`) stays behind A
 3. GDH ingestion: `/api/v1/entries` live; point GDH at `glucose-dev.haricot.dev` (done 2026-11-22: first upload stored 276 readings covering 24 h, ~5-min cadence).
 4. Glooko importer and the 90-day backfill (done 2026-11-22: 25,596 readings, 682 boluses, 10,357 basal segments, 89 daily totals, 8 pump events).
 5. Glucose dashboard: history chart, metrics, AGP, insulin and carbs (done 2026-11-22: Overview and Insulin pages, Access JWT check in the app).
-6. Strava OAuth, webhook, backfill.
-7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay.
+6. Strava OAuth, webhook, backfill (built 2026-12-17; next: deploy, connect, webhook).
+7. Fitness dashboard: activity list, year-to-date stats, activity detail with glucose and insulin overlay, personal records. Records planned (2026-12-17), per sport type, all-time and per year, each linking to its activity, with a badge on record-setting activities; best efforts computed once per activity when it arrives and stored: power (best 5 s, 30 s, 1, 5, 20, 60 min; power curve this year vs all-time; FTP estimate = 95 % of best 20 min; W/kg if a weight is entered), fastest distances (runs 1 km, 5 km, 10 km, half, marathon; rides 10, 20, 40, 100 km; trainer/virtual rides excluded from speed, kept for power), biggest efforts (longest by distance and moving time, most climbing, biggest week/month/year, longest weekly streak), glucose records (best time in range during and 6 h after, longest activity without a low, smallest glucose drop per hour on activities > 2 h, activities with a low this year vs last).
 8. Move the diabetes side to the Pi, with backups and arm64 images (moved forward before 6–7 on 2026-11-22, once the SSD arrives; step-by-step plan in `docs/pi-setup-plan.md`). Cloudflare Access is already done and stays as is: the hostnames only move to the Pi's tunnel.
 9. MCP server on the Pi (remote, OAuth, read-only tools; see "AI access (MCP)"). Replaces the earlier "AI analysis agent" idea. Server and tools built 2026-11-29 (`backend/app/mcp_server.py`); next: deploy, Access app with Managed OAuth, connect claude.ai / Claude Code.

@@ -22,6 +22,7 @@ from app import (
     mcp_server,
     nightscout,
     notes_api,
+    strava_api,
     user_settings,
 )
 from app.auth import require_access
@@ -41,7 +42,10 @@ app.add_middleware(GZipMiddleware, minimum_size=1000)
 # Public (own secrets / healthcheck)
 app.include_router(health.router)
 app.include_router(nightscout.router)
+app.include_router(strava_api.webhook_router)
 # Private (Cloudflare Access token required)
+app.include_router(strava_api.browser_router)
+app.include_router(strava_api.router)
 app.include_router(glucose_api.router)
 app.include_router(insulin_api.router)
 app.include_router(infusion_api.router)

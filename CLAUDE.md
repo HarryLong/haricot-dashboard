@@ -65,8 +65,13 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
   statistics ported to `backend/app/stats.py` (mirror of `frontend/src/stats.ts`, keep in sync).
   Auth = Cloudflare Access **Managed OAuth** on a separate Access app for `diabetes.haricot.dev/mcp`
   (no OAuth code in the app; `require_access` checks the JWT; its AUD goes into `CF_ACCESS_AUD`).
-  Next: deploy, create that Access app, connect claude.ai / Claude Code. Then milestone 6 (Strava)
-  and 7 (fitness dashboard), developed on the PC and deployed to the Pi. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
+  Next: deploy, create that Access app, connect claude.ai / Claude Code. Old PC volume `glucose-dashboard_pgdata` can go after a few weeks.
+- Milestone 6 (Strava sync) built 2026-12-17, not yet deployed: `backend/app/strava.py` (client,
+  encrypted tokens, rate limits), `strava_sync.py` (fetch/backfill/nightly jobs), `strava_api.py`
+  (connect/callback, webhook, `/api/strava/*`), `jobs.py` (queue with priorities, migration
+  `0005`); Strava card on the fitness start page (`StravaCard.vue`). Local connect needs
+  `FITNESS_BASE_URL=http://localhost:8000` in the PC's `.env`; open `http://fitness.localhost:8000`.
+  Next: milestone 7 (fitness dashboard + records, plan in `docs/architecture.md` → Milestones).
 
 ## Layout and commands
 
@@ -129,7 +134,13 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Glucose dashboard = all glucose + insulin data. Fitness dashboard reuses those
   components (time-range props) and overlays Strava streams. Keep them as shared components.
 - Strava data obtained through the Strava API is shown only to me and must not be fed to AI models
-  (Strava API terms): never expose it through our MCP server (milestone 9). For AI on rides the
+  (Strava API terms): never expose it through our MCP server (milestone 9). This includes Claude
+  Code itself: never query, print or screenshot the `activity`/`activity_stream` tables (or
+  `raw`) of the dev or production database, and never call the real Strava API. Develop and
+  test with made-up activities only (`tests/test_strava.py` fakes the API; screenshots on the
+  throwaway `haricot-uitest` instance with seeded fake rows). Once Strava is connected, that also
+  means not calling `/api/strava/status` or fitness pages against the real database.
+- Don't read `.env` (secrets); its variable names are in `.env.example`. For AI on rides the
   agent uses Strava's official MCP server (allowed for subscribers' own data) next to ours.
 - AI access = remote MCP server on the Pi (`/mcp` in the app, behind Access with Managed OAuth,
   never a redirect to non-browser clients, read-only tools). See `docs/architecture.md` → "AI access (MCP)".

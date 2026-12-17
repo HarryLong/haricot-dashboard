@@ -24,6 +24,12 @@ os.environ["NS_API_SECRET"] = "test-secret"
 os.environ["CF_ACCESS_TEAM_DOMAIN"] = "test.cloudflareaccess.com"
 os.environ["CF_ACCESS_AUD"] = "test-aud"
 os.environ["ALLOWED_EMAIL"] = "me@example.com"
+# Strava: test values only; tests/test_strava.py fakes the Strava API (no real requests).
+os.environ["STRAVA_CLIENT_ID"] = "4242"
+os.environ["STRAVA_CLIENT_SECRET"] = "test-client-secret"
+os.environ["STRAVA_VERIFY_TOKEN"] = "test-verify-token"
+os.environ["APP_ENCRYPTION_KEY"] = "test-encryption-key"
+os.environ["FITNESS_BASE_URL"] = "https://fitness.example.test"
 # Requests without a CF-Ray header pass, as on the dev PC; test_auth.py sends CF-Ray.
 os.environ["ALLOW_LOCAL_WITHOUT_ACCESS"] = "true"
 
