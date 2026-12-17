@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Full-bleed background; the wedge stays inside the maskable safe zone (inner 80 %). -->
+  <rect width="512" height="512" fill="#15110d"/>
+  <!-- top face -->
+  <path d="M118 228 L330 128 L398 228 Z" fill="#ffd772"/>
+  <!-- front face -->
+  <path d="M118 228 L398 228 L398 362 L118 362 Z" fill="#f2b632"/>
+  <!-- rind edge -->
+  <path d="M330 128 L398 228 L398 362" fill="none" stroke="#c98a14" stroke-width="8" stroke-linejoin="round"/>
+  <!-- holes -->
+  <circle cx="178" cy="282" r="22" fill="#c98a14"/>
+  <circle cx="262" cy="320" r="14" fill="#c98a14"/>
+  <circle cx="330" cy="270" r="26" fill="#c98a14"/>
+  <circle cx="230" cy="256" r="9" fill="#c98a14"/>
+  <ellipse cx="282" cy="196" rx="20" ry="9" fill="#e9b53c"/>
+  <ellipse cx="214" cy="208" rx="12" ry="5" fill="#e9b53c"/>
+</svg>

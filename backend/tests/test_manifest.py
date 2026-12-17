@@ -15,3 +15,7 @@ def test_manifest_per_side(client):
     fitness = client.get("/manifest.webmanifest", headers={"host": "fitness.haricot.dev"}).json()
     assert fitness["name"] == "Fitness"
     assert fitness["icons"][0]["src"].startswith("/icons/fitness-")
+
+    cheese = client.get("/manifest.webmanifest", headers={"host": "cheese.haricot.dev"}).json()
+    assert cheese["name"] == "Cheese"
+    assert cheese["icons"][0]["src"].startswith("/icons/cheese-")

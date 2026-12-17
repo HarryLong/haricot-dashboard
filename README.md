@@ -7,6 +7,8 @@ Compose:
   carbs from Glooko exports, statistics, AGP, infusion set changes and notes.
 - **Fitness** (`fitness.haricot.dev`, planned): Strava activities with glucose and insulin
   overlaid.
+- **Cheese** (`cheese.haricot.dev`): our cheese advent calendar, one door per December day
+  with both grades and a comment, and a page to browse, filter and sort every cheese since 2024.
 
 Single user. The source of truth for design and decisions is
 [docs/architecture.md](docs/architecture.md); development notes are in [CLAUDE.md](CLAUDE.md).

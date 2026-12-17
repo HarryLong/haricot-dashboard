@@ -151,7 +151,7 @@ export interface UserSettings {
 /** The Cloudflare Access session expired (API calls get redirected to the login page). */
 export class SessionExpired extends Error {}
 
-async function request<T>(
+export async function request<T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   path: string,
   params: Record<string, string> = {},

@@ -1,8 +1,8 @@
 # Haricot
 
 Personal, self-hosted dashboards under `*.haricot.dev`: the diabetes dashboard (glucose +
-insulin), the fitness dashboard (Strava activities with glucose/insulin overlaid), possibly more
-later. Single user (me).
+insulin), the fitness dashboard (Strava activities with glucose/insulin overlaid), the cheese
+advent calendar, possibly more later. Single user (me).
 
 **Naming:** anything generic or infrastructure-related is called `haricot` (compose project,
 image `haricot:dev`, database/user `haricot`, Pi `haricot-pi`, tunnels `haricot-dev`/`haricot-pi`,
@@ -12,7 +12,7 @@ are specific to that domain (pages, API routes like `/api/glucose`, tables like 
 **Read `docs/architecture.md` first.** It is the source of truth for decisions,
 data model, API, metrics, frontend pages and deployment. Update it when a decision changes.
 
-## Status (2026-11-29)
+## Status (2026-12-17)
 
 - Milestones 1 (tunnel) and 2 (skeleton) done; full schema created by Alembic migration `0001`.
 - **Production runs on the Pi since 2026-11-28** (milestone 8, diabetes side; pi-setup-plan
@@ -55,6 +55,11 @@ data model, API, metrics, frontend pages and deployment. Update it when a decisi
 - Backups (`backend/app/backup.py`): worker `pg_dump -Fc` nightly 03:30 into `./backups/daily`
   (14) and `monthly` (12), not encrypted; off-site = the user downloads on the Data page and puts
   it in Proton Drive by hand (reminder after 30 days).
+- Cheese advent calendar (`cheese.haricot.dev`, built 2026-12-17, not yet deployed): table
+  `cheese` (migration `0004`), `backend/app/cheese_api.py`, CSV importer
+  `backend/app/cheese_import.py` (old sheets in `samples/cheese/`), pages `CalendarPage.vue` and
+  `CheesesPage.vue`, logic in `frontend/src/cheese.ts`, palette in `frontend/src/cheese.css`. Only
+  Alex's and Harry's grades. Local view: `http://cheese.localhost:8000`. Not in the MCP server.
 - Milestone 9 (MCP server) built 2026-11-29, not yet deployed: `/mcp` in the app
   (`backend/app/mcp_server.py`, `mcp` SDK 2.x, stateless JSON), 11 read-only tools; dashboard
   statistics ported to `backend/app/stats.py` (mirror of `frontend/src/stats.ts`, keep in sync).

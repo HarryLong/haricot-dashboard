@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
 from app import (
+    cheese_api,
     data_api,
     glucose_api,
     health,
@@ -47,8 +48,13 @@ app.include_router(infusion_api.router)
 app.include_router(notes_api.router)
 app.include_router(data_api.router)
 app.include_router(user_settings.router)
+app.include_router(cheese_api.router)
 # MCP server for AI agents (Access JWT checked inside; Access Managed OAuth in front).
 app.router.routes.append(Route("/mcp", mcp_server.Endpoint(), methods=["GET", "POST", "DELETE"]))
+
+
+# Splash/title-bar colour of the installed app per side (the dark page colour of its theme).
+BACKGROUND = {"diabetes": "#0d0d0d", "fitness": "#0d0d0d", "cheese": "#15110d"}
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
@@ -58,7 +64,8 @@ def manifest(request: Request) -> JSONResponse:
     Named after the side the hostname serves (as frontend/src/site.ts decides). Holds no
     data; Cloudflare Access still guards it (index.html fetches it with credentials).
     """
-    side = "fitness" if request.url.hostname.startswith("fitness.") else "diabetes"
+    hostname = request.url.hostname or ""
+    side = next((s for s in ("fitness", "cheese") if hostname.startswith(f"{s}.")), "diabetes")
     return JSONResponse(
         {
             "id": "/",
@@ -67,8 +74,8 @@ def manifest(request: Request) -> JSONResponse:
             "start_url": "/",
             "scope": "/",
             "display": "standalone",
-            "background_color": "#0d0d0d",
-            "theme_color": "#0d0d0d",
+            "background_color": BACKGROUND[side],
+            "theme_color": BACKGROUND[side],
             "icons": [
                 {
                     "src": f"/icons/{side}-{size}.png",

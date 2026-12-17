@@ -1,17 +1,29 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
+import CalendarPage from './pages/CalendarPage.vue'
+import CheesesPage from './pages/CheesesPage.vue'
 import DataPage from './pages/DataPage.vue'
 import EntriesPage from './pages/EntriesPage.vue'
 import OverviewPage from './pages/OverviewPage.vue'
+import { isCheeseSite } from './site'
+
+const diabetesRoutes: RouteRecordRaw[] = [
+  { path: '/', component: OverviewPage, meta: { title: 'Dashboard' } },
+  { path: '/entries', component: EntriesPage, meta: { title: 'Entries' } },
+  { path: '/data', component: DataPage, meta: { title: 'Data' } },
+  // Older paths
+  { path: '/insulin', redirect: '/' },
+  { path: '/infusion-sets', redirect: '/entries' },
+]
+
+const cheeseRoutes: RouteRecordRaw[] = [
+  // `/` picks the season to show; `/2025` shows that year's calendar.
+  { path: '/:year(\\d{4})?', name: 'calendar', component: CalendarPage, meta: { title: 'Calendar' } },
+  { path: '/cheeses', component: CheesesPage, meta: { title: 'Cheeses' } },
+  { path: '/:rest(.*)*', redirect: '/' },
+]
 
 export const router = createRouter({
   history: createWebHistory(),
-  routes: [
-    { path: '/', component: OverviewPage, meta: { title: 'Dashboard' } },
-    { path: '/entries', component: EntriesPage, meta: { title: 'Entries' } },
-    { path: '/data', component: DataPage, meta: { title: 'Data' } },
-    // Older paths
-    { path: '/insulin', redirect: '/' },
-    { path: '/infusion-sets', redirect: '/entries' },
-  ],
+  routes: isCheeseSite ? cheeseRoutes : diabetesRoutes,
 })

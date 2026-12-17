@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ref, watch } from 'vue'
 
 import { api } from '../api'
+import { isCheeseSite } from '../site'
 import { setThemePref, type ThemePref, themePref } from '../theme'
 
 const THEMES: { value: ThemePref; label: string }[] = [
@@ -15,7 +16,8 @@ const THEMES: { value: ThemePref; label: string }[] = [
 const dialog = ref<HTMLDialogElement>()
 const client = useQueryClient()
 
-const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings })
+// The cheese side only has the theme (no infusion sets there).
+const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings, enabled: !isCheeseSite })
 const interval = ref<number>(3)
 watch(
   () => settings.data.value,
@@ -45,7 +47,7 @@ const valid = () => interval.value >= 1 && interval.value <= 14 && (interval.val
 
 <template>
   <dialog ref="dialog" aria-labelledby="settings-title" @click.self="dialog?.close()">
-    <form method="dialog" @submit.prevent="valid() && save.mutate()">
+    <form method="dialog" @submit.prevent="isCheeseSite ? dialog?.close() : valid() && save.mutate()">
       <h2 id="settings-title">Settings</h2>
 
       <fieldset class="theme">
@@ -63,7 +65,7 @@ const valid = () => interval.value >= 1 && interval.value <= 14 && (interval.val
         <p class="hint">Applies immediately and is remembered on this device only.</p>
       </fieldset>
 
-      <fieldset>
+      <fieldset v-if="!isCheeseSite">
         <legend>Infusion set</legend>
         <label for="interval">Change every</label>
         <div class="row">
@@ -79,8 +81,11 @@ const valid = () => interval.value >= 1 && interval.value <= 14 && (interval.val
       <p v-if="save.isError.value" class="error">Could not save: {{ save.error.value?.message }}</p>
 
       <div class="buttons">
-        <button type="button" class="secondary" @click="dialog?.close()">Cancel</button>
-        <button type="submit" class="primary" :disabled="!valid() || save.isPending.value">Save</button>
+        <button v-if="isCheeseSite" type="submit" class="primary">Done</button>
+        <template v-else>
+          <button type="button" class="secondary" @click="dialog?.close()">Cancel</button>
+          <button type="submit" class="primary" :disabled="!valid() || save.isPending.value">Save</button>
+        </template>
       </div>
     </form>
   </dialog>

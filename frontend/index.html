@@ -17,6 +17,12 @@
       if (location.hostname.indexOf('fitness.') === 0) {
         document.title = 'Fitness'
         document.getElementById('icon').href = '/icons/fitness.svg'
+      } else if (location.hostname.indexOf('cheese.') === 0) {
+        // The cheese side has its own warm palette (src/cheese.css keys on data-site).
+        document.title = 'Cheese'
+        document.getElementById('icon').href = '/icons/cheese.svg'
+        document.documentElement.setAttribute('data-site', 'cheese')
+        document.querySelector('meta[name=theme-color]').content = '#15110d'
       }
       try {
         // One-time move of settings saved under the old 'glucose.' prefix (renamed 2026-11-22).

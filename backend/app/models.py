@@ -22,6 +22,7 @@ from sqlalchemy import (
     Numeric,
     SmallInteger,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -185,6 +186,38 @@ class Note(Base):
     ts: Mapped[datetime] = mapped_column(TS)
     text: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+
+
+class Cheese(Base):
+    """One door of the cheese advent calendar (cheese.haricot.dev): day 1–24 of December.
+
+    Grades 0–10 in half points, from Alex and Harry; either may be missing (not tasted).
+    """
+
+    __tablename__ = "cheese"
+    __table_args__ = (
+        UniqueConstraint("year", "day", name="uq_cheese_year_day"),
+        CheckConstraint("day BETWEEN 1 AND 24", name="day_range"),
+        CheckConstraint(
+            "grade_alex BETWEEN 0 AND 10 AND grade_alex * 2 = trunc(grade_alex * 2)",
+            name="grade_alex",
+        ),
+        CheckConstraint(
+            "grade_harry BETWEEN 0 AND 10 AND grade_harry * 2 = trunc(grade_harry * 2)",
+            name="grade_harry",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    year: Mapped[int] = mapped_column(SmallInteger)
+    day: Mapped[int] = mapped_column(SmallInteger)
+    name: Mapped[str] = mapped_column(Text)
+    grade_alex: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    grade_harry: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    comment: Mapped[str | None] = mapped_column(Text)
+    origin: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(TS, server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(TS, server_default=func.now(), onupdate=func.now())
 
 
 class Job(Base):

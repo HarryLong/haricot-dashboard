@@ -6,17 +6,19 @@ import InfusionReminder from './components/InfusionReminder.vue'
 import SettingsDialog from './components/SettingsDialog.vue'
 import { useInfusionStatus } from './infusion'
 import { sessionExpired } from './session'
-import { isFitnessSite, otherSiteUrl, SITE_NAME } from './site'
+import { isCheeseSite, isFitnessSite, otherSiteUrl, SITE_NAME } from './site'
 
 const reload = () => window.location.reload()
 const settings = ref<InstanceType<typeof SettingsDialog>>()
 
 // Reminder banner on diabetes pages that don't already show the infusion card.
 const route = useRoute()
-const { state } = useInfusionStatus()
+// The cheese side has nothing to do with infusion sets: no status query there.
+const { state } = isCheeseSite ? { state: computed(() => 'none') } : useInfusionStatus()
 const showBanner = computed(
   () =>
     !isFitnessSite &&
+    !isCheeseSite &&
     !['/', '/entries'].includes(route.path) &&
     (state.value === 'soon' || state.value === 'overdue'),
 )
@@ -31,7 +33,13 @@ watchEffect(() => {
   <header class="topbar">
     <div class="page topbar-inner">
       <strong class="brand">{{ SITE_NAME }}</strong>
-      <nav v-if="isFitnessSite">
+      <nav v-if="isCheeseSite">
+        <RouterLink to="/" :class="{ 'router-link-exact-active': route.name === 'calendar' }">
+          Calendar
+        </RouterLink>
+        <RouterLink to="/cheeses">Cheeses</RouterLink>
+      </nav>
+      <nav v-else-if="isFitnessSite">
         <a :href="otherSiteUrl()">Diabetes dashboard</a>
       </nav>
       <nav v-else>
