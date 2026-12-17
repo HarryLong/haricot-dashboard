@@ -153,21 +153,5 @@ export function defaultYear(cheeses: Cheese[]): number {
   return past.length ? Math.max(...past) : current
 }
 
-/** Door numbers scattered like a real calendar; the same layout every time for a given year. */
-export function doorLayout(year: number): number[] {
-  let seed = year * 2654435761
-  const random = () => {
-    // mulberry32
-    seed = (seed + 0x6d2b79f5) | 0
-    let t = seed
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-  const doors = Array.from({ length: DOORS }, (_, i) => i + 1)
-  for (let i = doors.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1))
-    ;[doors[i], doors[j]] = [doors[j]!, doors[i]!]
-  }
-  return doors
-}
+/** Door numbers in reading order, 1 to 24. */
+export const DAYS = Array.from({ length: DOORS }, (_, i) => i + 1)

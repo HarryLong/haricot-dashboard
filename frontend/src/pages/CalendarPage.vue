@@ -1,6 +1,5 @@
 <script setup lang="ts">
-// The advent calendar: 24 doors scattered like a real one (same layout every visit for a
-// year). Past doors and today's open; future doors stay locked (with "open anyway").
+// The advent calendar: 24 doors in order, 1 to 24. Past doors and today's open; future doors stay locked (with "open anyway").
 // Years: every year with cheeses plus the current one, so next season appears by itself.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -10,7 +9,7 @@ import {
   type Cheese,
   daysUntil,
   defaultYear,
-  doorLayout,
+  DAYS,
   fmtGrade,
   summarise,
   together,
@@ -38,7 +37,6 @@ const byDay = computed(() => {
   return map
 })
 const summary = computed(() => summarise(year.value, [...byDay.value.values()]))
-const layout = computed(() => doorLayout(year.value))
 const startsIn = computed(() => daysUntil(year.value, 1))
 
 /** The year's three best cheeses get a star. */
@@ -197,7 +195,7 @@ function onTouchEnd(e: TouchEvent) {
 
     <div class="grid" :class="{ loading: query.isPending.value }">
       <button
-        v-for="(day, i) in layout"
+        v-for="(day, i) in DAYS"
         :key="`${year}-${day}`"
         type="button"
         class="door"
